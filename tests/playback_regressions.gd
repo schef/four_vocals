@@ -4,6 +4,7 @@ class MetadataSong:
 	extends RefCounted
 	var bpm = 144.0
 	var beat_in_measure = 4
+	var start_offset = 0.0
 	var score_json_location: String
 
 var failures = 0
@@ -66,6 +67,29 @@ func run_checks():
 	check(not main.soprano.is_playing(), "The preview should stop at its end boundary")
 	main._stop_intonation()
 
+	# The shared endpoint supplies the final bar's end without another bar entry.
+	main.song_bars = [{"bar_number": 1, "x": 10.0}]
+	main.song_metadata = {"score_end_x": 20.0}
+	main.score_width = 100.0
+	main._sheet_viewport.size = Vector2(1920, 600)
+	main._sheet_texture_rect.custom_minimum_size = Vector2.ZERO
+	main._sheet_texture_rect.size = Vector2(1000, 100)
+	main._sheet_texture_rect.scale = Vector2.ONE
+	var measure_duration = main.beat_in_measure * main.beat_duration
+	main._update_playback_cursor(measure_duration * 0.5)
+	check(is_equal_approx(main._playback_cursor.position.x, 150.0), "Final-bar cursor should interpolate toward score_end_x")
+	main._update_playback_cursor(measure_duration * 2.0)
+	check(is_equal_approx(main._playback_cursor.position.x, 200.0), "Cursor should stay at the final endpoint after the score ends")
+	main.song_bars = [{"bar_number": 1, "x": 10.0}, {"bar_number": 2, "x": 20.0}]
+	main.song_metadata = {"score_end_x": 40.0}
+	main._update_playback_cursor(measure_duration * 0.5)
+	check(is_equal_approx(main._playback_cursor.position.x, 150.0), "Earlier bars should end at the next bar, not score_end_x")
+	main.song_metadata = {}
+	main._update_playback_cursor(measure_duration * 0.5)
+	check(is_equal_approx(main._playback_cursor.position.x, 150.0), "Legacy x-only metadata should still interpolate")
+	main._update_playback_cursor(measure_duration * 1.5)
+	check(is_equal_approx(main._playback_cursor.position.x, 200.0), "Legacy metadata without score_end_x should retain its final cursor position")
+
 	var fixture_path = "user://metadata_regression_%s.json" % Time.get_ticks_usec()
 	var file = FileAccess.open(fixture_path, FileAccess.WRITE)
 	if file == null:
@@ -73,6 +97,7 @@ func run_checks():
 	else:
 		file.store_string(JSON.stringify({
 			"tempo": 120,
+			"beats_per_bar": 3,
 			"bars": [{"bar_number": 0, "x": 0}, {"bar_number": 10, "x": 100}],
 			"audio_start_position": {"bar_number": 10, "beat": 2},
 			"soprano_start_position": {"bar_number": 10, "beat": 1},
@@ -85,12 +110,23 @@ func run_checks():
 		main.song = fixture_song
 		main.song_bars = []
 		main._load_song_metadata()
+		check(main.beat_in_measure == 3, "Song metadata should override the default meter")
+		check(is_equal_approx(main._get_audio_position_from_bar_beat(2, 0), main.beat_duration), "Seeking should use the metadata meter and audio offset")
 		check(main.audio_start_bar == 1, "Global bar-number offsets must use the loaded bar mapping")
 		check(main.audio_start_beat == 2, "Global beat offset should be preserved")
 		check(main._get_audio_start_bar_for_track("soprano") == 1, "Track offsets must use the loaded bar mapping")
 		check(main._get_audio_start_beat_for_track("soprano") == 1, "Track beat offset should be preserved")
 		check(main._get_audio_start_bar_for_track("alt") == 3, "Legacy string offsets should still work")
 		check(main._get_audio_start_bar_for_track("tenor") == 4, "Zero-based object offsets should still work")
+		for meter in [null, 0, -1, 2.5, "invalid"]:
+			var metadata = {"tempo": 120}
+			if meter != null:
+				metadata["beats_per_bar"] = meter
+			file = FileAccess.open(fixture_path, FileAccess.WRITE)
+			file.store_string(JSON.stringify(metadata))
+			file.close()
+			main._load_song_metadata()
+			check(main.beat_in_measure == 4, "Missing or invalid meter should retain the legacy default")
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(fixture_path))
 
 	main.queue_free()

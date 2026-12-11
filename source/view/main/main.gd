@@ -311,6 +311,9 @@ func _load_song_metadata():
 			song_metadata = parsed_metadata
 			if song_metadata.has("tempo"):
 				bpm = float(song_metadata["tempo"])
+			var metadata_beats_per_bar = song_metadata.get("beats_per_bar", beat_in_measure)
+			if (metadata_beats_per_bar is int or metadata_beats_per_bar is float) and metadata_beats_per_bar > 0 and float(metadata_beats_per_bar) == floor(float(metadata_beats_per_bar)):
+				beat_in_measure = int(metadata_beats_per_bar)
 			if song_metadata.has("marks"):
 				if song_metadata["marks"] is Array:
 					song_marks = song_metadata["marks"]
@@ -1123,8 +1126,9 @@ func _update_playback_cursor(_position):
 				if current_bar_index + 1 < song_bars.size():
 					var next_bar = song_bars[current_bar_index + 1]
 					if next_bar is Dictionary:
-						if next_bar.has("x"):
-							next_cursor_x = float(next_bar["x"])
+						next_cursor_x = float(next_bar.get("x", cursor_x))
+				else:
+					next_cursor_x = float(song_metadata.get("score_end_x", cursor_x))
 				var measure_duration = beat_in_measure * beat_duration
 				var measure_progress = 0.0
 				if measure_duration > 0:

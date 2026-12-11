@@ -71,9 +71,11 @@ def extract_bar_x_positions(
 
 
 def build_output(x_positions: list[float]) -> dict:
+    if len(x_positions) < 2:
+        return {"bars": []}
     bars = []
 
-    for index, x_position in enumerate(x_positions, start=1):
+    for index, x_position in enumerate(x_positions[:-1], start=1):
         bars.append(
             {
                 "bar_number": index,
@@ -81,11 +83,11 @@ def build_output(x_positions: list[float]) -> dict:
             }
         )
 
-    return {"bars": bars}
+    return {"bars": bars, "score_end_x": x_positions[-1]}
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Extract unique barline x positions from a music-sheet SVG and output JSON.")
+    parser = argparse.ArgumentParser(description="Extract bar intervals between consecutive boundaries in a single-system music-sheet SVG.")
     parser.add_argument("svg", help="Input SVG file")
     parser.add_argument(
         "-o",
@@ -107,7 +109,7 @@ def main() -> int:
             svg_text = svg_path.read_text(encoding="utf-8")
             x_positions = extract_bar_x_positions(svg_text, cluster_threshold=args.cluster_threshold)
 
-            if x_positions:
+            if len(x_positions) >= 2:
                 output_data = build_output(x_positions)
                 output_json = json.dumps(output_data, indent=2)
 
@@ -119,7 +121,7 @@ def main() -> int:
 
                 return 0
             else:
-                print("No BarLine elements found in the SVG.", file=sys.stderr)
+                print("At least two distinct barline boundaries are required in the SVG.", file=sys.stderr)
                 return 1
         else:
             print(f"Input path is not a file: {svg_path}", file=sys.stderr)

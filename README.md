@@ -39,16 +39,25 @@ To extract barline x-coordinates from a single-system MuseScore SVG:
 python3 scripts/extract_bar_positions.py songs/001/score.svg
 ```
 
-The script prints a JSON `bars` array. Review the coordinates and numbering,
+The script prints a JSON `bars` array with one `x` per bar, plus a shared
+`score_end_x`, all in SVG viewBox units. Each bar ends at the next bar's `x`;
+the last ends at `score_end_x`. The final closing barline supplies that
+endpoint rather than creating another bar.
+Review the coordinates and numbering,
 then incorporate it into `score.json`, preserving tempo, marks, and audio
 offsets. Multi-system scores are not supported by this x-only layout.
 
-`score.json` contains `tempo`, `bars` (`bar_number` and `x`), optional `marks`
+`score.json` contains `tempo`, `beats_per_bar` (a positive integer), `bars`
+(`bar_number` and `x`), `score_end_x`, optional `marks`
 (`bar_number` and `name`), and optional audio start positions. Start positions
 can be zero-based `"bar:beat"` strings, objects with `bar` and `beat`, or
 objects with a displayed `bar_number` and zero-based `beat`. Track-specific
 keys such as `soprano_start_position` override `audio_start_position`.
-Meter and the shared audio time offset are configured in `songs/song.gd`.
+The current song declares `beats_per_bar: 4` in its metadata. Older files
+without a meter use the default in `songs/song.gd`; invalid meter values also
+fall back to that default. Older metadata without `score_end_x` remains
+supported; its cursor stays at the final bar's start during that bar.
+The shared legacy audio time offset remains configured in `songs/song.gd`.
 
 ## Checks
 
@@ -56,7 +65,8 @@ Meter and the shared audio time offset are configured in `songs/song.gd`.
 godot --headless --path . --editor --quit
 godot --headless --path . --quit-after 90
 godot --headless --path . --script tests/playback_regressions.gd
-ruff check scripts
+python3 -m unittest discover -s tests -p 'test_*.py'
+ruff check scripts tests
 ```
 
 The editor command imports resources and registers script classes before
