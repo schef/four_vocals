@@ -1,53 +1,256 @@
 extends Control
 
-@onready var song_list: ItemList = %SongList
+const LCD_INK = Color("101c0d")
+
+@onready var song_list: VBoxContainer = %SongList
 @onready var status: Label = %Status
-@onready var open_button: Button = %OpenButton
 @onready var import_button: Button = %ImportButton
 @onready var file_dialog: FileDialog = %ImportDialog
+@onready var delete_button: Button = %DeleteButton
+@onready var hold_timer: Timer = %HoldTimer
 
 var songs: Array = []
 var busy = false
+var pressed_style = StyleBoxFlat.new()
+var card_style = StyleBoxFlat.new()
+var delete_style = StyleBoxFlat.new()
+var held_button: Button
+var held_song: Dictionary = {}
+var delete_card: Button
+var delete_song: Dictionary = {}
+var suppress_release = false
+var player_style_scale = 1.0
 
 func _notification(what):
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
-		get_tree().quit()
+		if not delete_song.is_empty():
+			_clear_delete_selection()
+		else:
+			get_tree().quit()
 
 func _ready():
-	open_button.pressed.connect(_open_selected)
+	SongLibrary.configure_window(false)
+	%Case.add_theme_stylebox_override("panel", %Case.get_theme_stylebox("panel").duplicate())
+	SongLibrary.screen_theme_changed.connect(_apply_screen_theme)
+	_apply_screen_theme(SongLibrary.screen_theme_index)
+	Engine.max_fps = 30
+	card_style.bg_color = Color(0.06, 0.14, 0.06, 0.025)
+	card_style.border_color = Color("30492b")
+	card_style.set_border_width_all(1)
+	card_style.set_corner_radius_all(8)
+	pressed_style.bg_color = Color(0.05, 0.45, 0.42, 0.26)
+	pressed_style.border_color = Color("83f7ff")
+	pressed_style.set_border_width_all(2)
+	pressed_style.set_corner_radius_all(8)
+	pressed_style.shadow_color = Color(0.3, 0.95, 1, 0.28)
+	pressed_style.shadow_size = 3
+	delete_style.bg_color = Color("41191e")
+	delete_style.border_color = Color("ff534d")
+	delete_style.set_border_width_all(2)
+	delete_style.set_corner_radius_all(14)
+	delete_button.add_theme_stylebox_override("normal", delete_style)
+	delete_button.add_theme_stylebox_override("hover", delete_style)
+	delete_button.add_theme_stylebox_override("pressed", delete_style)
+	delete_button.pressed.connect(_delete_selected_song)
+	hold_timer.timeout.connect(_on_hold_timeout)
+	%SongScroll.scroll_started.connect(_cancel_hold)
+	resized.connect(_update_margins)
+	_update_margins()
 	import_button.pressed.connect(func(): file_dialog.popup_centered_ratio(0.8))
 	file_dialog.file_selected.connect(_import_song)
-	song_list.item_selected.connect(func(_index): open_button.disabled = false)
-	song_list.item_activated.connect(func(_index): _open_selected())
 	_refresh()
-	status.text = "Select a song, or import a .fvsong file from disk."
+	status.hide()
 
-func _refresh(selected_path = ""):
+func _apply_screen_theme(index: int):
+	var color = SongLibrary.SCREEN_THEME_COLORS[index]
+	%Lcd.material.set_shader_parameter("background_color", color)
+	%Lcd.material.set_shader_parameter("grid_color", Color(color.r * 0.10, color.g * 0.16, color.b * 0.10, 0.08))
+
+func _update_margins():
+	var margin = maxi(8, int((size.x - 480) / 2))
+	var top = 10
+	var bottom = 10
+	var case_style: StyleBoxFlat = %Case.get_theme_stylebox("panel")
+	case_style.content_margin_top = 18
+	case_style.content_margin_bottom = 18
+	if OS.has_feature("mobile"):
+		margin = 0
+		top = 0
+		bottom = 0
+		var safe_area = DisplayServer.get_display_safe_area()
+		var window_size = get_window().size
+		if window_size.y > 0 and safe_area.has_area():
+			var ratio = size.y / window_size.y
+			case_style.content_margin_top = maxf(18, ceili(safe_area.position.y * ratio) + 8)
+			case_style.content_margin_bottom = maxf(18, ceili((window_size.y - safe_area.end.y) * ratio) + 8)
+	%MarginContainer.add_theme_constant_override("margin_left", margin)
+	%MarginContainer.add_theme_constant_override("margin_right", margin)
+	%MarginContainer.add_theme_constant_override("margin_top", top)
+	%MarginContainer.add_theme_constant_override("margin_bottom", bottom)
+	_update_player_sizing()
+
+func _update_player_sizing():
+	var player_window_size = get_window().size
+	if OS.has_feature("mobile"):
+		player_window_size = Vector2i(maxi(player_window_size.x, player_window_size.y), mini(player_window_size.x, player_window_size.y))
+	var player_scale = minf(player_window_size.x / 1920.0, player_window_size.y / 1080.0)
+	var window_size = get_window().size
+	var menu_scale = minf(window_size.x / maxf(size.x, 1.0), window_size.y / maxf(size.y, 1.0))
+	if menu_scale <= 0 or player_scale <= 0:
+		return
+	# Match rendered player pixels, rather than comparing the two scenes' very
+	# different logical viewport units. Song-card hit areas remain unchanged.
+	player_style_scale = player_scale / menu_scale
+	%Title.add_theme_font_size_override("font_size", maxi(1, roundi(28 * player_style_scale)))
+	%Subtitle.add_theme_font_size_override("font_size", maxi(1, roundi(28 * player_style_scale)))
+	%HeaderCaption.add_theme_font_size_override("font_size", maxi(1, roundi(14 * player_style_scale)))
+	import_button.add_theme_font_size_override("font_size", maxi(1, roundi(36 * player_style_scale)))
+	delete_button.add_theme_font_size_override("font_size", maxi(1, roundi(36 * player_style_scale)))
+	status.add_theme_font_size_override("font_size", maxi(1, roundi(20 * player_style_scale)))
+	for card in song_list.get_children():
+		for label in card.find_children("*", "Label", true, false):
+			var font_size = 36 if label.name == "SongName" else 28
+			label.add_theme_font_size_override("font_size", maxi(1, roundi(font_size * player_style_scale)))
+	var picker = %ScreenThemeSelector
+	picker.size = Vector2(340, 52)
+	picker.pivot_offset = Vector2(170, 52)
+	picker.scale = Vector2.ONE * player_style_scale
+	%ScreenContent.add_theme_constant_override("margin_bottom", ceili(52 * player_style_scale) + 16)
+
+func _refresh(reveal_path = ""):
+	_clear_delete_selection()
+	_cancel_hold()
+	suppress_release = false
 	songs = SongLibrary.entries()
-	song_list.clear()
-	var selected_index = 0
-	for index in range(songs.size()):
-		var entry = songs[index]
-		var suffix = "  ·  Included" if entry.bundled else ""
-		song_list.add_item(entry.title + suffix)
-		song_list.set_item_tooltip(index, entry.path)
-		if entry.path == selected_path:
-			selected_index = index
-	open_button.disabled = songs.is_empty()
-	if not songs.is_empty():
-		song_list.select(selected_index)
+	for child in song_list.get_children():
+		song_list.remove_child(child)
+		child.queue_free()
+	for entry in songs:
+		var button = _song_button(entry)
+		button.button_down.connect(_begin_hold.bind(button, entry))
+		button.button_up.connect(func(): hold_timer.stop())
+		button.mouse_exited.connect(_on_card_exited.bind(button))
+		button.pressed.connect(_on_card_pressed.bind(entry))
+		song_list.add_child(button)
+		if entry.path == reveal_path:
+			%SongScroll.ensure_control_visible.call_deferred(button)
+
+func _song_button(entry: Dictionary) -> Button:
+	var button = Button.new()
+	button.action_mode = BaseButton.ACTION_MODE_BUTTON_RELEASE
+	button.custom_minimum_size.y = 70
+	button.tooltip_text = entry.title
+	button.add_theme_stylebox_override("normal", card_style)
+	button.add_theme_stylebox_override("disabled", card_style)
+	button.add_theme_stylebox_override("hover", pressed_style)
+	button.add_theme_stylebox_override("focus", pressed_style)
+	button.add_theme_stylebox_override("pressed", pressed_style)
+	var margin = MarginContainer.new()
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for side in ["left", "right", "top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, 12 if side in ["left", "right"] else 6)
+	button.add_child(margin)
+	var labels = VBoxContainer.new()
+	labels.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	labels.add_theme_constant_override("separation", 4)
+	labels.alignment = BoxContainer.ALIGNMENT_CENTER
+	margin.add_child(labels)
+	var title = Label.new()
+	title.name = "SongName"
+	title.text = entry.title
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	title.max_lines_visible = 1
+	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	title.add_theme_font_size_override("font_size", maxi(1, roundi(36 * player_style_scale)))
+	title.add_theme_color_override("font_color", LCD_INK)
+	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	labels.add_child(title)
+	var detail = Label.new()
+	detail.text = "Included song" if entry.bundled else "Imported song"
+	detail.add_theme_font_size_override("font_size", maxi(1, roundi(28 * player_style_scale)))
+	detail.add_theme_color_override("font_color", LCD_INK)
+	detail.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	labels.add_child(detail)
+	return button
+
+func _begin_hold(button: Button, entry: Dictionary):
+	if busy:
+		return
+	suppress_release = false
+	held_button = button
+	held_song = entry
+	hold_timer.start()
+
+func _cancel_hold():
+	hold_timer.stop()
+	held_button = null
+	held_song = {}
+	suppress_release = true
+
+func _on_card_exited(button: Button):
+	if held_button == button:
+		_cancel_hold()
+
+func _on_hold_timeout():
+	if busy or not is_instance_valid(held_button):
+		return
+	_clear_delete_selection()
+	delete_song = held_song
+	delete_card = held_button
+	suppress_release = true
+	for style in ["normal", "hover", "pressed"]:
+		delete_card.add_theme_stylebox_override(style, delete_style)
+	delete_card.add_theme_stylebox_override("focus", delete_style)
+	for label in delete_card.find_children("*", "Label", true, false):
+		label.add_theme_color_override("font_color", Color("fff0e8"))
+	delete_button.show()
+
+func _clear_delete_selection():
+	if is_instance_valid(delete_card):
+		delete_card.add_theme_stylebox_override("normal", card_style)
+		delete_card.add_theme_stylebox_override("hover", pressed_style)
+		delete_card.add_theme_stylebox_override("focus", pressed_style)
+		delete_card.add_theme_stylebox_override("pressed", pressed_style)
+		for label in delete_card.find_children("*", "Label", true, false):
+			label.add_theme_color_override("font_color", LCD_INK)
+	delete_card = null
+	delete_song = {}
+	delete_button.hide()
+
+func _on_card_pressed(entry: Dictionary):
+	if suppress_release:
+		return
+	var was_selected = delete_song.get("path") == entry.path
+	_clear_delete_selection()
+	if not was_selected:
+		_open_song(entry)
+
+func _delete_selected_song():
+	if busy or delete_song.is_empty():
+		return
+	var error = SongLibrary.delete_song(delete_song.path)
+	if error != "":
+		status.text = error
+		status.show()
+	else:
+		_refresh()
+		status.hide()
 
 func _set_busy(value: bool):
 	busy = value
-	open_button.disabled = value or songs.is_empty()
+	if value:
+		_cancel_hold()
 	import_button.disabled = value
-	song_list.mouse_filter = Control.MOUSE_FILTER_IGNORE if value else Control.MOUSE_FILTER_STOP
+	delete_button.disabled = value
+	for button in song_list.get_children():
+		button.disabled = value
 
-func _open_selected():
-	if busy or song_list.get_selected_items().is_empty():
+func _open_song(entry: Dictionary):
+	if busy:
 		return
-	var entry = songs[song_list.get_selected_items()[0]]
 	_set_busy(true)
+	status.show()
 	status.text = "Loading " + entry.title + "…"
 	await get_tree().process_frame
 	var error = SongLibrary.select_song(entry.path)
@@ -63,6 +266,7 @@ func _import_song(path: String):
 	if busy:
 		return
 	_set_busy(true)
+	status.show()
 	status.text = "Validating and importing song…"
 	await get_tree().process_frame
 	var result = SongLibrary.import_song(path)
@@ -70,5 +274,5 @@ func _import_song(path: String):
 		status.text = "Import failed: " + result.error
 	else:
 		_refresh(result.path)
-		status.text = "This song is already in your library." if result.existing else "Song imported. Select Open song to play."
+		status.text = "This song is already in your library." if result.existing else "Song imported."
 	_set_busy(false)

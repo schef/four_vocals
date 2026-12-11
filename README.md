@@ -16,15 +16,37 @@ godot --editor --path .
 godot --path .
 ```
 
-The app opens `source/view/menu/menu.tscn`, the song library. Select a song
-and choose **Open song** (or double-click it). **Song library** in the player
-returns to the menu and stops playback.
+The app opens `source/view/menu/menu.tscn`, the song library. Tap a song card
+to open it directly; swipe the list to browse more songs. On phones the library
+is portrait, with 70-unit song cards and a 44-unit import button. The player
+switches to landscape. Android Back returns to the portrait menu and stops
+playback. The Android player omits the title/menu header; the desktop player
+keeps its song title and **Song library** button.
 
-**Import from disk…** opens a file picker for `.fvsong` packages. Valid songs
+Hold a song card for 0.6 seconds to turn it red and reveal **Delete song**.
+Scrolling cancels the hold. Tap the red card again, or use Android Back, to
+cancel deletion. Deleting an imported song removes only its private library
+copy. Deleting the included song hides it; importing its package restores it.
+
+The library uses the player's retro hardware/LCD style, with a green LED
+scanner sweeping back and forth in the header.
+The five color buttons select one screen color shared by the library and every
+song. The choice is saved in `user://settings.cfg` and restored on restart.
+Library text and the color picker compensate for the portrait viewport scale.
+The picker matches its rendered size in the player; library song names use
+larger text for readability, while song cards retain comfortable tap areas.
+Both screens use the same LCD shader, with a 4-pixel grid measured in display
+pixels. On Android the library frame fills the display; cutout and navigation
+insets are applied inside the frame to keep the controls accessible.
+
+**IMPORT** opens a file picker for `.fvsong` packages. Valid songs
 are copied into the app's `user://songs/` directory and remain available after
 restart; identical packages are not added twice. The included song is
 available immediately without importing it. Import errors appear in the menu.
 The native file picker is used where supported, with Godot's picker as fallback.
+The included package is cached in `user://song_cache/` before opening, avoiding
+repeated ZIP seeks inside the Android APK. Song titles are cached during the
+session so returning to the portrait library does not reread every archive.
 
 ## Song assets
 
@@ -111,6 +133,8 @@ Install the export templates matching your Godot version and configure the
 Android SDK and Java SDK in Godot's editor settings. Use the existing Android
 preset in the Export dialog; it targets ARM64 and writes
 `export/four_vocals.apk`. Configure signing credentials locally for your build.
+Keep `*.fvsong` in the preset's include filter: the included song must be
+inside the APK as `assets/songs/love-is-just-around-the-corner.fvsong`.
 
 Generated `.godot/` caches, local export outputs, signing keys, and Python
 caches are ignored. Godot recreates its caches on import.

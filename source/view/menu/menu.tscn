@@ -1,7 +1,89 @@
-[gd_scene load_steps=3 format=3 uid="uid://e612qj61k1bm"]
+[gd_scene load_steps=14 format=3 uid="uid://e612qj61k1bm"]
 
-[ext_resource type="Theme" uid="uid://donu726tyqqmt" path="res://source/theme/theme.tres" id="1_exdyr"]
-[ext_resource type="Script" uid="uid://tt81k44pr2se" path="res://source/view/menu/menu.gd" id="2_aec7d"]
+[ext_resource type="Theme" uid="uid://donu726tyqqmt" path="res://source/theme/theme.tres" id="1_theme"]
+[ext_resource type="Script" uid="uid://tt81k44pr2se" path="res://source/view/menu/menu.gd" id="2_menu"]
+[ext_resource type="Script" path="res://source/view/menu/library_frame.gd" id="3_frame"]
+[ext_resource type="Script" path="res://source/view/menu/library_header.gd" id="4_header"]
+[ext_resource type="Script" path="res://source/view/menu/library_scanner.gd" id="5_scanner"]
+[ext_resource type="PackedScene" path="res://source/view/shared/screen_theme_picker.tscn" id="6_theme_picker"]
+[ext_resource type="Shader" path="res://source/shader/lcd_display.gdshader" id="7_lcd"]
+
+[sub_resource type="StyleBoxFlat" id="CaseStyle"]
+content_margin_left = 14.0
+content_margin_right = 14.0
+content_margin_top = 18.0
+content_margin_bottom = 18.0
+bg_color = Color(0.035, 0.047, 0.04, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.19, 0.23, 0.2, 1)
+corner_radius_top_left = 18
+corner_radius_top_right = 18
+corner_radius_bottom_left = 18
+corner_radius_bottom_right = 18
+shadow_color = Color(0, 0, 0, 0.8)
+shadow_size = 8
+
+[sub_resource type="StyleBoxFlat" id="HeaderStyle"]
+content_margin_left = 10.0
+content_margin_right = 10.0
+bg_color = Color(0.018, 0.025, 0.021, 1)
+border_width_top = 1
+border_width_bottom = 1
+border_color = Color(0.16, 0.19, 0.17, 1)
+corner_radius_top_left = 12
+corner_radius_top_right = 12
+corner_radius_bottom_left = 8
+corner_radius_bottom_right = 8
+
+[sub_resource type="StyleBoxFlat" id="ScreenBezelStyle"]
+content_margin_left = 8.0
+content_margin_right = 8.0
+content_margin_top = 10.0
+content_margin_bottom = 10.0
+bg_color = Color(0.002, 0.006, 0.004, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.13, 0.17, 0.14, 1)
+corner_radius_top_left = 18
+corner_radius_top_right = 18
+corner_radius_bottom_left = 18
+corner_radius_bottom_right = 18
+shadow_color = Color(0, 0, 0, 0.6)
+shadow_size = 4
+
+[sub_resource type="ShaderMaterial" id="LcdMaterial"]
+shader = ExtResource("7_lcd")
+
+[sub_resource type="StyleBoxFlat" id="ImportStyle"]
+bg_color = Color(0.035, 0.055, 0.055, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.35, 0.9, 1, 1)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_left = 10
+corner_radius_bottom_right = 10
+shadow_color = Color(0.15, 0.7, 0.8, 0.2)
+shadow_size = 4
+
+[sub_resource type="StyleBoxFlat" id="ImportPressedStyle"]
+bg_color = Color(0.08, 0.2, 0.21, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.45, 1, 1, 1)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_left = 10
+corner_radius_bottom_right = 10
 
 [node name="Menu" type="Control"]
 layout_mode = 3
@@ -10,66 +92,181 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-theme = ExtResource("1_exdyr")
-script = ExtResource("2_aec7d")
+theme = ExtResource("1_theme")
+script = ExtResource("2_menu")
 
-[node name="PanelContainer" type="PanelContainer" parent="."]
+[node name="Backdrop" type="ColorRect" parent="."]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
+mouse_filter = 2
+color = Color(0.004, 0.007, 0.005, 1)
 
-[node name="MarginContainer" type="MarginContainer" parent="PanelContainer"]
-layout_mode = 2
-theme_override_constants/margin_left = 128
-theme_override_constants/margin_top = 128
-theme_override_constants/margin_right = 128
-theme_override_constants/margin_bottom = 128
+[node name="MarginContainer" type="MarginContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+theme_override_constants/margin_left = 10
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 10
+theme_override_constants/margin_bottom = 12
 
-[node name="Layout" type="VBoxContainer" parent="PanelContainer/MarginContainer"]
+[node name="Case" type="PanelContainer" parent="MarginContainer"]
+unique_name_in_owner = true
 layout_mode = 2
-theme_override_constants/separation = 24
+theme_override_styles/panel = SubResource("CaseStyle")
+script = ExtResource("3_frame")
 
-[node name="Title" type="Label" parent="PanelContainer/MarginContainer/Layout"]
+[node name="Layout" type="VBoxContainer" parent="MarginContainer/Case"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 48
+theme_override_constants/separation = 12
+
+[node name="HeaderPanel" type="PanelContainer" parent="MarginContainer/Case/Layout"]
+layout_mode = 2
+theme_override_styles/panel = SubResource("HeaderStyle")
+
+[node name="Header" type="Control" parent="MarginContainer/Case/Layout/HeaderPanel"]
+layout_mode = 2
+custom_minimum_size = Vector2(0, 84)
+script = ExtResource("4_header")
+
+[node name="Title" type="Label" parent="MarginContainer/Case/Layout/HeaderPanel/Header"]
+unique_name_in_owner = true
+layout_mode = 1
+anchor_right = 1.0
+offset_left = 4.0
+offset_top = 10.0
+offset_right = -62.0
+offset_bottom = 42.0
+theme_override_colors/font_color = Color(0.92, 0.95, 0.87, 1)
+theme_override_font_sizes/font_size = 22
 text = "FOUR VOCALS"
 
-[node name="Subtitle" type="Label" parent="PanelContainer/MarginContainer/Layout"]
+[node name="Scanner" type="Control" parent="MarginContainer/Case/Layout/HeaderPanel/Header"]
+unique_name_in_owner = true
+layout_mode = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -56.0
+offset_right = -4.0
+offset_top = 28.0
+offset_bottom = 33.0
+mouse_filter = 2
+script = ExtResource("5_scanner")
+
+[node name="HeaderCaption" type="Label" parent="MarginContainer/Case/Layout/HeaderPanel/Header"]
+unique_name_in_owner = true
+layout_mode = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -100.0
+offset_top = 57.0
+offset_right = -4.0
+offset_bottom = 72.0
+theme_override_font_sizes/font_size = 9
+theme_override_colors/font_color = Color(0.7, 0.76, 0.7, 1)
+text = "SONG LIBRARY"
+horizontal_alignment = 2
+
+[node name="ScreenBezel" type="PanelContainer" parent="MarginContainer/Case/Layout"]
 layout_mode = 2
+size_flags_vertical = 3
+custom_minimum_size = Vector2(0, 200)
+theme_override_styles/panel = SubResource("ScreenBezelStyle")
+
+[node name="Screen" type="Control" parent="MarginContainer/Case/Layout/ScreenBezel"]
+layout_mode = 2
+
+[node name="Lcd" type="ColorRect" parent="MarginContainer/Case/Layout/ScreenBezel/Screen"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+material = SubResource("LcdMaterial")
+
+[node name="ScreenContent" type="MarginContainer" parent="MarginContainer/Case/Layout/ScreenBezel/Screen"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 18
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 68
+
+[node name="ScreenLayout" type="VBoxContainer" parent="MarginContainer/Case/Layout/ScreenBezel/Screen/ScreenContent"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="Subtitle" type="Label" parent="MarginContainer/Case/Layout/ScreenBezel/Screen/ScreenContent/ScreenLayout"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+theme_override_colors/font_color = Color(0.04, 0.09, 0.03, 1)
 text = "Song library"
 
-[node name="SongList" type="ItemList" parent="PanelContainer/MarginContainer/Layout"]
+[node name="SongScroll" type="ScrollContainer" parent="MarginContainer/Case/Layout/ScreenBezel/Screen/ScreenContent/ScreenLayout"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 3
-theme_override_font_sizes/font_size = 28
-theme_override_constants/v_separation = 20
-allow_reselect = true
+horizontal_scroll_mode = 0
+follow_focus = true
+scroll_deadzone = 12
 
-[node name="Actions" type="HBoxContainer" parent="PanelContainer/MarginContainer/Layout"]
-layout_mode = 2
-theme_override_constants/separation = 24
-
-[node name="OpenButton" type="Button" parent="PanelContainer/MarginContainer/Layout/Actions"]
+[node name="SongList" type="VBoxContainer" parent="MarginContainer/Case/Layout/ScreenBezel/Screen/ScreenContent/ScreenLayout/SongScroll"]
 unique_name_in_owner = true
 layout_mode = 2
-custom_minimum_size = Vector2(260, 70)
-text = "Open song"
+size_flags_horizontal = 3
+theme_override_constants/separation = 10
 
-[node name="ImportButton" type="Button" parent="PanelContainer/MarginContainer/Layout/Actions"]
+[node name="Status" type="Label" parent="MarginContainer/Case/Layout/ScreenBezel/Screen/ScreenContent/ScreenLayout"]
 unique_name_in_owner = true
+visible = false
 layout_mode = 2
-custom_minimum_size = Vector2(300, 70)
-text = "Import from disk…"
-
-[node name="Status" type="Label" parent="PanelContainer/MarginContainer/Layout"]
-unique_name_in_owner = true
-layout_mode = 2
-custom_minimum_size = Vector2(0, 80)
+theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.15, 0.07, 0.04, 1)
 autowrap_mode = 3
+
+[node name="ScreenThemeSelector" parent="MarginContainer/Case/Layout/ScreenBezel/Screen" instance=ExtResource("6_theme_picker")]
+unique_name_in_owner = true
+layout_mode = 1
+anchor_left = 0.5
+anchor_right = 0.5
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = -170.0
+offset_right = 170.0
+offset_top = -54.0
+offset_bottom = -2.0
+
+[node name="Actions" type="VBoxContainer" parent="MarginContainer/Case/Layout"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="ImportButton" type="Button" parent="MarginContainer/Case/Layout/Actions"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(0, 44)
+theme_override_font_sizes/font_size = 23
+theme_override_colors/font_color = Color(0.92, 0.95, 0.87, 1)
+theme_override_styles/normal = SubResource("ImportStyle")
+theme_override_styles/hover = SubResource("ImportPressedStyle")
+theme_override_styles/pressed = SubResource("ImportPressedStyle")
+text = "IMPORT"
+
+[node name="DeleteButton" type="Button" parent="MarginContainer/Case/Layout/Actions"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+custom_minimum_size = Vector2(0, 64)
+theme_override_font_sizes/font_size = 20
+text = "DELETE SONG"
 
 [node name="ImportDialog" type="FileDialog" parent="."]
 unique_name_in_owner = true
@@ -78,3 +275,8 @@ file_mode = 0
 access = 2
 filters = PackedStringArray("*.fvsong ; Four Vocals song")
 use_native_dialog = true
+
+[node name="HoldTimer" type="Timer" parent="."]
+unique_name_in_owner = true
+wait_time = 0.6
+one_shot = true

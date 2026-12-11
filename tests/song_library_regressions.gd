@@ -12,6 +12,34 @@ func check(condition: bool, message: String):
 		failures += 1
 		push_error(message)
 
+func tap_song_card(path: String):
+	var menu = current_scene
+	for index in range(menu.songs.size()):
+		if menu.songs[index].path == path:
+			var button = menu.song_list.get_child(index)
+			button.button_down.emit()
+			button.button_up.emit()
+			button.pressed.emit()
+			return
+	check(false, "Song card not found: " + path)
+	quit(1)
+
+func hold_song_card(path: String):
+	var menu = current_scene
+	for index in range(menu.songs.size()):
+		if menu.songs[index].path == path:
+			var button = menu.song_list.get_child(index)
+			button.button_down.emit()
+			await create_timer(0.7).timeout
+			check(menu.delete_button.visible, "A long press should reveal Delete song")
+			check(button.get_theme_stylebox("normal") == menu.delete_style, "A long-pressed song card should turn red")
+			button.button_up.emit()
+			button.pressed.emit()
+			await process_frame
+			check(current_scene == menu, "Releasing a long press must not open the song")
+			return
+	check(false, "Song card not found for long press: " + path)
+
 func write_package(path: String, manifest: Dictionary, extra_path = ""):
 	var archive = ZIPPacker.new()
 	check(archive.open(path) == OK, "Fixture archive should open")
@@ -32,6 +60,15 @@ func write_package(path: String, manifest: Dictionary, extra_path = ""):
 
 func run_checks():
 	var library = root.get_node("SongLibrary")
+	var previous_storage = library.storage_directory
+	var previous_settings = library.settings_path
+	var previous_theme = library.screen_theme_index
+	var previous_cache_directory = library.package_cache_directory
+	var previous_cached_path = library._bundled_cache_path
+	library.storage_directory = "user://song_library_regression_%s" % Time.get_ticks_usec()
+	library.settings_path = library.storage_directory.path_join("settings.cfg")
+	library.package_cache_directory = library.storage_directory.path_join("cache")
+	library._bundled_cache_path = ""
 	var bundled = FvSong.new()
 	var error = bundled.open(library.BUNDLED_SONG)
 	check(error == "", "Bundled package should load: " + error)
@@ -46,13 +83,69 @@ func run_checks():
 	change_scene_to_file("res://source/view/menu/menu.tscn")
 	await scene_changed
 	var menu = current_scene
+	var library_shader = menu.get_node("%Lcd").material.shader
 	check(menu.songs.size() >= 1, "Startup menu should list the bundled song")
-	menu._refresh(library.BUNDLED_SONG)
-	await menu._open_selected()
+	var cached_bundle = library._package_path(library.BUNDLED_SONG)
+	check(cached_bundle.begins_with(library.package_cache_directory + "/"), "Included song should be cached outside the APK")
+	check(FileAccess.get_sha256(cached_bundle) == FileAccess.get_sha256(library.BUNDLED_SONG), "Cached package must match the bundled asset")
+	check(library._package_path(library.BUNDLED_SONG) == cached_bundle, "Subsequent loads should reuse the cached package")
+	check(root.content_scale_size == Vector2i(360, 800), "Library should use a portrait, touch-sized viewport")
+	check(menu.find_child("OpenButton", true, false) == null, "Library should not have a separate Open button")
+	check(not menu.status.visible, "Library should not show instruction text on startup")
+	check(menu.import_button.custom_minimum_size.y == 44, "Import button should use the more compact touch target")
+	check(menu.import_button.text == "IMPORT", "Import button should use the requested label")
+	menu.get_node("%ScreenThemeSelector").buttons[2].pressed.emit()
+	check(library.screen_theme_index == 2, "Library color buttons should change the shared screen color")
+	check(menu.get_node("%Lcd").material.get_shader_parameter("background_color") == library.SCREEN_THEME_COLORS[2], "Library LCD should apply the selected color")
+	check(menu.song_list.get_child(0).custom_minimum_size.y == 70, "Song cards should be about two-thirds their original height")
+	for index in range(12):
+		menu.song_list.add_child(menu._song_button({"title": "Scroll test %d" % index, "bundled": false}))
+	await process_frame
+	await process_frame
+	var scroll = menu.get_node("%SongScroll")
+	check(scroll.get_v_scroll_bar().max_value > scroll.get_v_scroll_bar().page, "Long song lists should overflow into a scrollable area")
+	scroll.scroll_vertical = 500
+	await process_frame
+	check(scroll.scroll_vertical > 0, "Long song lists should scroll")
+	menu._refresh()
+	await hold_song_card(library.BUNDLED_SONG)
+	menu._notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	check(not menu.delete_button.visible and menu.delete_song.is_empty(), "Android Back should cancel delete selection")
+	menu.song_list.get_child(0).button_down.emit()
+	scroll.scroll_started.emit()
+	await create_timer(0.7).timeout
+	check(not menu.delete_button.visible, "Scrolling should cancel the hold timer")
+	menu.song_list.get_child(0).button_up.emit()
+	menu.song_list.get_child(0).pressed.emit()
+	await process_frame
+	check(current_scene == menu, "Releasing a scroll gesture must not open a song")
+	var menu_picker = menu.get_node("%ScreenThemeSelector")
+	var menu_pixel_scale = Vector2(root.size) / menu.size
+	var menu_picker_rendered_size = menu_picker.size * menu_picker.scale * menu_pixel_scale
+	var menu_title = menu.song_list.get_child(0).find_children("*", "Label", true, false)[0]
+	var menu_font_pixels = menu_title.get_theme_font_size("font_size") * menu_pixel_scale.x
+	tap_song_card(library.BUNDLED_SONG)
 	await scene_changed
 	var player = current_scene
-	check(player is Main and player.package != null, "Open song should enter the package player")
+	check(player is Main and player.package != null, "A single song-card tap should enter the player")
+	check(player.get_node("%BackButton").visible == (not OS.has_feature("android")), "Menu button should be desktop-only")
+	check(player.get_node("%SongTitle").visible == (not OS.has_feature("android")), "Song title should be desktop-only")
+	check(player.package.path == cached_bundle, "Included-song playback should use the locally cached package")
+	var player_picker = player.get_node("%ScreenThemeSelector")
+	var player_pixel_scale = Vector2(root.size) / player.size
+	var player_picker_rendered_size = player_picker.size * player_picker.scale * player_pixel_scale
+	var player_font_pixels = player.check_button_soprano.get_theme_font_size("font_size") * player_pixel_scale.x
+	# The headless display server reports a dummy 64x64 window and no canvas
+	# scaling. Compare physical pixels in the graphical test run instead.
+	if DisplayServer.get_name() != "headless":
+		check(menu_picker_rendered_size.distance_to(player_picker_rendered_size) < 1.0, "Color pickers should render at the same size: menu %s, player %s" % [menu_picker_rendered_size, player_picker_rendered_size])
+		check(absf(menu_font_pixels - player_font_pixels * 1.8) <= 2.0, "Song names should use the larger library text size: %s vs %s pixels" % [menu_font_pixels, player_font_pixels])
+	check(root.content_scale_size == Vector2i(1920, 1080), "Player should restore its landscape viewport")
 	check(player.tracks.size() == 6 and player.song_bars.size() == 70, "Player should read package metadata")
+	check(player._sheet_background.material.shader == library_shader, "Menu and player should use the exact same LCD grid shader")
+	check(player.screen_theme_color_index == 2, "A song should inherit the menu's screen color")
+	player.get_node("%ScreenThemeSelector").buttons[4].pressed.emit()
+	check(library.screen_theme_index == 4 and player.screen_theme_color_index == 4, "Player color buttons should update the shared setting")
 	check(player.tracks.backing_track.button.button_pressed, "Backing track should be enabled by default")
 	check(is_equal_approx(player.tracks.backing_track.player.volume_db, player.unmute), "Backing track should start unmuted")
 	check(not player.tracks.original_voices.button.button_pressed, "Reference voices should remain off by default")
@@ -60,10 +153,19 @@ func run_checks():
 	check(player._is_any_audio_playing(), "Package audio should play")
 	player._on_speed_button_pressed()
 	check(player.speed_factors[player.speed_variant_index] == 0.8, "Speed button should switch package variants")
-	player._return_to_library()
+	player._notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	player._notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
 	await scene_changed
 	check(current_scene.has_node("ImportDialog"), "Back button should return to the library")
+	check(root.content_scale_size == Vector2i(360, 800), "Returning should restore the portrait library")
 	check(library.selected_song == null, "Returning to the library should release the selected package")
+	check(current_scene.get_node("%Lcd").material.get_shader_parameter("background_color") == library.SCREEN_THEME_COLORS[4], "Menu should inherit color changes made in the player")
+	var restarted_settings = load("res://songs/song_library.gd").new()
+	restarted_settings.settings_path = library.settings_path
+	restarted_settings._load_settings()
+	check(restarted_settings.screen_theme_index == 4, "Screen color should survive application restart")
+	restarted_settings.free()
+	check(library.set_screen_theme(99) == ERR_INVALID_PARAMETER and library.screen_theme_index == 4, "Invalid color choices must not change the setting")
 
 	fixture_path = "user://song_import_test_%s.fvsong" % Time.get_ticks_usec()
 	created_files.append(fixture_path)
@@ -75,7 +177,7 @@ func run_checks():
 		"tracks": [{"id": "lead", "name": "Lead voice", "role": "vocal", "variants": [{"speed": 1.0, "file": "audio/lead.ogg"}]}],
 	}
 	write_package(fixture_path, manifest)
-	var expected_path = library.LIBRARY_DIRECTORY.path_join(FileAccess.get_sha256(fixture_path) + ".fvsong")
+	var expected_path = library.storage_directory.path_join(FileAccess.get_sha256(fixture_path) + ".fvsong")
 	created_files.append(expected_path)
 	menu = current_scene
 	await menu._import_song(fixture_path)
@@ -83,17 +185,20 @@ func run_checks():
 	var imported_again = library.import_song(fixture_path)
 	check(imported_again.error == "" and imported_again.existing, "Importing identical bytes should reuse the library entry")
 	var fresh_library = load("res://songs/song_library.gd").new()
+	fresh_library.storage_directory = library.storage_directory
+	fresh_library.package_cache_directory = library.package_cache_directory
 	var found = false
 	for entry in fresh_library.entries():
 		found = found or entry.path == expected_path
 	check(found, "A fresh library instance should rediscover imported songs")
 	fresh_library.free()
-	await menu._open_selected()
+	tap_song_card(expected_path)
 	await scene_changed
 	player = current_scene
 	check(player.tracks.has("lead") and player.tracks.size() == 1, "Player should support custom track IDs and optional tracks")
 	check(player.button_speed.disabled, "One-speed songs should disable the speed button")
 	check(player.beat_in_measure == 3, "Imported meter should reach the player")
+	check(player.screen_theme_color_index == 4, "Other songs should use the same screen color")
 	player.texture_button_play.button_pressed = true
 	check(player.tracks.lead.player.is_playing(), "Custom imported track should play")
 	player.texture_button_play.button_pressed = false
@@ -101,6 +206,22 @@ func run_checks():
 	check(player.intonation_voices.size() == 1, "Custom vocal tracks should participate in intonation")
 	player._return_to_library()
 	await scene_changed
+	await hold_song_card(expected_path)
+	current_scene.delete_button.pressed.emit()
+	check(not FileAccess.file_exists(expected_path), "Delete should remove the imported library copy")
+	check(FileAccess.file_exists(fixture_path), "Deleting a song must preserve the original source file")
+	check(library.delete_song(fixture_path) != "", "Deletion must reject files outside the library")
+	await hold_song_card(library.BUNDLED_SONG)
+	current_scene.delete_button.pressed.emit()
+	check(current_scene.songs.is_empty(), "The included song should also be removable from the menu")
+	fresh_library = load("res://songs/song_library.gd").new()
+	fresh_library.storage_directory = library.storage_directory
+	check(fresh_library.entries().is_empty(), "Library deletions should persist across restart")
+	fresh_library.free()
+	var restored = library.import_song(library.BUNDLED_SONG)
+	check(restored.error == "" and not restored.existing, "Import should restore a removed included song")
+	current_scene._refresh()
+	check(current_scene.songs.size() == 1, "Restored song should reappear in the library")
 
 	manifest.version = 2
 	write_package(fixture_path, manifest)
@@ -123,7 +244,17 @@ func run_checks():
 	rejected = library.import_song(fixture_path)
 	check(rejected.error != "", "Missing audio assets should be rejected")
 	for path in created_files:
-		DirAccess.remove_absolute(path)
+		if FileAccess.file_exists(path):
+			DirAccess.remove_absolute(path)
+	DirAccess.remove_absolute(library.settings_path)
+	DirAccess.remove_absolute(cached_bundle)
+	DirAccess.remove_absolute(library.package_cache_directory)
+	DirAccess.remove_absolute(library.storage_directory)
+	library.storage_directory = previous_storage
+	library.settings_path = previous_settings
+	library.screen_theme_index = previous_theme
+	library.package_cache_directory = previous_cache_directory
+	library._bundled_cache_path = previous_cached_path
 	current_scene.queue_free()
 	await create_timer(0.3).timeout
 	print("Song library regression checks: %d failure(s)" % failures)

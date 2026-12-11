@@ -8,11 +8,6 @@ var swipe_sensitivity: float = 0
 @onready var _sheet_background: ColorRect = %SheetBackground
 @onready var _sheet_texture_rect: TextureRect = %SheetTextureRect
 @onready var _playback_cursor: ColorRect = %PlaybackCursor
-@onready var screen_theme_green_button: Button = %ScreenThemeGreenButton
-@onready var screen_theme_white_button: Button = %ScreenThemeWhiteButton
-@onready var screen_theme_blue_button: Button = %ScreenThemeBlueButton
-@onready var screen_theme_pink_button: Button = %ScreenThemePinkButton
-@onready var screen_theme_yellow_button: Button = %ScreenThemeYellowButton
 @onready var speed_value_label: Label = %SpeedValueLabel
 @onready var speed_gauge: Control = %SpeedGauge
 
@@ -40,6 +35,7 @@ var swipe_sensitivity: float = 0
 @onready var song_library = get_node("/root/SongLibrary")
 var package: FvSong
 var tracks: Dictionary = {}
+var returning_to_library = false
 
 var mute = -80.0
 var unmute = 0.0
@@ -69,6 +65,7 @@ var current_location = 0
 var tap_start_position = Vector2.ZERO
 var tap_drag_threshold = 20.0
 var active_touches: Dictionary = {}
+var single_touch_navigation = false
 var pinch_distance = 0.0
 var song_metadata: Dictionary = {}
 var song_bars: Array = []
@@ -97,20 +94,19 @@ var voice_button_font_pressed_color = Color(1, 1, 1, 1)
 var mark_button_press_started_at = 0.0
 var mark_button_long_press_threshold = 0.5
 var mark_button_long_press_handled = false
-var screen_theme_colors = [
-	Color(0.521569, 0.65098, 0.462745, 1),
-	Color(0.86, 0.88, 0.82, 1),
-	Color(0.56, 0.78, 0.92, 1),
-	Color(0.94, 0.62, 0.78, 1),
-	Color(0.92, 0.82, 0.42, 1),
-]
-var screen_theme_buttons: Array = []
+var screen_theme_colors: Array = []
 var screen_theme_color_index = 0
 
 func _ready():
+	song_library.configure_window(true)
+	screen_theme_colors = song_library.SCREEN_THEME_COLORS
 	package = song_library.selected_song
 	_setup_tracks()
 	%BackButton.pressed.connect(_return_to_library)
+	if OS.has_feature("android"):
+		%BackButton.hide()
+		%SongTitle.hide()
+		$PanelContainer.offset_top = 0.0
 	_sheet_viewport.gui_input.connect(_on_sheet_texture_rect_gui_input)	
 	_sheet_viewport.resized.connect(_update_score_layout)
 	Engine.max_fps = 30
@@ -171,9 +167,18 @@ func _ready():
 	_update_playback_cursor(0.0)
 
 func _return_to_library():
+	if returning_to_library:
+		return
+	returning_to_library = true
 	_stop_audio()
 	song_library.selected_song = null
-	get_tree().change_scene_to_file("res://source/view/menu/menu.tscn")
+	_open_library.call_deferred()
+
+func _open_library():
+	var error = get_tree().change_scene_to_file("res://source/view/menu/menu.tscn")
+	if error != OK:
+		returning_to_library = false
+		push_error("Cannot return to the song library.")
 
 func _notification(what):
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
@@ -254,23 +259,10 @@ func _capture_voice_button_theme():
 	voice_button_font_pressed_color = check_button_soprano.get_theme_color("font_pressed_color")
 
 func _setup_screen_theme_buttons():
-	screen_theme_buttons = [
-		screen_theme_green_button,
-		screen_theme_white_button,
-		screen_theme_blue_button,
-		screen_theme_pink_button,
-		screen_theme_yellow_button,
-	]
-	for index in range(screen_theme_buttons.size()):
-		var button = screen_theme_buttons[index]
-		button.pressed.connect(_on_screen_theme_button_pressed.bind(index))
-		_connect_press_button_sound(button)
-		_set_button_action_mode(button)
-		button.button_up.connect(_on_non_toggle_button_up.bind(button))
-	_apply_screen_theme_color(0)
-
-func _on_screen_theme_button_pressed(index):
-	_apply_screen_theme_color(index)
+	%ScreenThemeSelector.color_button_down.connect(_on_any_press_button_pressed)
+	%ScreenThemeSelector.color_button_up.connect(_on_any_press_button_released)
+	song_library.screen_theme_changed.connect(_apply_screen_theme_color)
+	_apply_screen_theme_color(song_library.screen_theme_index)
 
 func _apply_screen_theme_color(index):
 	screen_theme_color_index = index
@@ -279,36 +271,6 @@ func _apply_screen_theme_color(index):
 		var shader_material: ShaderMaterial = _sheet_background.material
 		shader_material.set_shader_parameter("background_color", screen_color)
 		shader_material.set_shader_parameter("grid_color", Color(screen_color.r * 0.10, screen_color.g * 0.16, screen_color.b * 0.10, 0.08))
-	_update_screen_theme_button_styles()
-
-func _update_screen_theme_button_styles():
-	for index in range(screen_theme_buttons.size()):
-		var button = screen_theme_buttons[index]
-		var is_selected = index == screen_theme_color_index
-		var style = _create_screen_theme_button_style(screen_theme_colors[index], is_selected)
-		button.add_theme_stylebox_override("normal", style)
-		button.add_theme_stylebox_override("hover", style)
-		button.add_theme_stylebox_override("pressed", style)
-		button.add_theme_stylebox_override("hover_pressed", style)
-
-func _create_screen_theme_button_style(screen_color: Color, is_selected: bool):
-	var style = StyleBoxFlat.new()
-	style.bg_color = screen_color
-	style.corner_radius_top_left = 14
-	style.corner_radius_top_right = 14
-	style.corner_radius_bottom_right = 14
-	style.corner_radius_bottom_left = 14
-	style.shadow_color = Color(screen_color.r, screen_color.g, screen_color.b, 0.65)
-	style.shadow_size = 6
-	style.border_width_left = 2
-	style.border_width_top = 2
-	style.border_width_right = 2
-	style.border_width_bottom = 2
-	if is_selected:
-		style.border_color = Color(0.98, 1.0, 0.9, 1)
-	else:
-		style.border_color = Color(0, 0, 0, 0.8)
-	return style
 
 func _load_audio_streams():
 	var suffix = ""
@@ -867,57 +829,42 @@ func _check_title_pressed():
 func _on_sheet_texture_rect_gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_LEFT:
-			if event.pressed:
-				current_location = event.position.x
-				scroll_speed = 0
-				tap_start_position = event.position
-			else:
-				if tap_start_position.distance_to(event.position) <= tap_drag_threshold:
-					if event.position.y < _sheet_viewport.size.y / 2.0:
-						if event.position.x >= _sheet_viewport.size.x / 2.0:
-							_on_from_to_changed("from", "B+")
-						else:
-							_on_from_to_changed("from", "B-")
-					else:
-						if event.position.x >= _sheet_viewport.size.x / 2.0:
-							_on_from_to_changed("from", "b+")
-						else:
-							_on_from_to_changed("from", "b-")
+			_sheet_pointer_button(event.position, event.pressed)
 		elif event.button_index == MOUSE_BUTTON_WHEEL_UP and event.pressed:
 			_set_zoom(zoom_factor + zoom_step)
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN and event.pressed:
 			_set_zoom(zoom_factor - zoom_step)
 	if event is InputEventMouseMotion and event.button_mask == 1:
-		if event.position.x > current_location:
-			if event.position.x - current_location > 50:
-				if event.position.y >= int(get_viewport().get_visible_rect().size.y / 2):
-					_on_from_to_changed("from", "b+")
-				else:
-					_on_from_to_changed("from", "B+")
-				current_location = event.position.x
-		elif current_location > event.position.x:
-			if current_location - event.position.x > 50:
-				if event.position.y >= int(get_viewport().get_visible_rect().size.y / 2):
-					_on_from_to_changed("from", "b-")
-				else:
-					_on_from_to_changed("from", "B-")
-				current_location = event.position.x
-				
-		if abs(event.relative.x) > 300:
-			scroll_speed = event.relative.x
-			scroll_is_bar_mode = event.position.y < int(get_viewport().get_visible_rect().size.y / 2)
+		_sheet_pointer_drag(event.position, event.relative)
 	if event is InputEventScreenTouch:
 		if event.pressed:
 			active_touches[event.index] = event.position
+			if active_touches.size() == 1:
+				single_touch_navigation = true
+				_sheet_pointer_button(event.position, true)
+			else:
+				single_touch_navigation = false
+				scroll_speed = 0
+				pinch_distance = 0.0
 			if active_touches.size() == 2:
 				var touch_positions = active_touches.values()
 				pinch_distance = touch_positions[0].distance_to(touch_positions[1])
 		else:
+			if single_touch_navigation and active_touches.has(event.index) and not event.canceled:
+				_sheet_pointer_button(event.position, false)
+			single_touch_navigation = false
 			active_touches.erase(event.index)
-			if active_touches.size() < 2:
+			if active_touches.size() == 2:
+				var touch_positions = active_touches.values()
+				pinch_distance = touch_positions[0].distance_to(touch_positions[1])
+			else:
 				pinch_distance = 0.0
 	if event is InputEventScreenDrag:
+		if not active_touches.has(event.index):
+			return
 		active_touches[event.index] = event.position
+		if active_touches.size() == 1 and single_touch_navigation:
+			_sheet_pointer_drag(event.position, event.relative)
 		if active_touches.size() == 2:
 			var touch_positions = active_touches.values()
 			var new_pinch_distance = touch_positions[0].distance_to(touch_positions[1])
@@ -944,6 +891,28 @@ func _on_sheet_texture_rect_gui_input(event: InputEvent) -> void:
 #					_on_swipe_right()
 #					pass
 #			swipe_in_progress = false
+
+func _sheet_pointer_button(position: Vector2, pressed: bool):
+	if pressed:
+		current_location = position.x
+		scroll_speed = 0
+		tap_start_position = position
+		return
+	if tap_start_position.distance_to(position) > tap_drag_threshold:
+		return
+	var command = "B" if position.y < _sheet_viewport.size.y / 2.0 else "b"
+	command += "+" if position.x >= _sheet_viewport.size.x / 2.0 else "-"
+	_on_from_to_changed("from", command)
+
+func _sheet_pointer_drag(position: Vector2, relative: Vector2):
+	if absf(position.x - current_location) > 50:
+		var command = "b" if position.y >= int(get_viewport().get_visible_rect().size.y / 2) else "B"
+		command += "+" if position.x > current_location else "-"
+		_on_from_to_changed("from", command)
+		current_location = position.x
+	if absf(relative.x) > 300:
+		scroll_speed = relative.x
+		scroll_is_bar_mode = position.y < int(get_viewport().get_visible_rect().size.y / 2)
 
 func _check_scroll_speed():
 	if scroll_speed > 0:

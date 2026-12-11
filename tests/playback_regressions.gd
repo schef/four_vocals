@@ -17,11 +17,60 @@ func check(condition: bool, message: String):
 		failures += 1
 		push_error(message)
 
+func tap_button(button: Button):
+	for pressed in [true, false]:
+		var touch = InputEventScreenTouch.new()
+		touch.index = 0
+		touch.position = button.get_global_rect().get_center()
+		touch.pressed = pressed
+		root.push_input(touch, true)
+
+func sheet_touch(main, index: int, position: Vector2, pressed: bool, canceled = false):
+	var touch = InputEventScreenTouch.new()
+	touch.index = index
+	touch.position = position
+	touch.pressed = pressed
+	touch.canceled = canceled
+	main._on_sheet_texture_rect_gui_input(touch)
+
 func run_checks():
 	var main = load("res://source/view/main/main.tscn").instantiate()
 	root.add_child(main)
 	await process_frame
 	main.set_process(false)
+	check(not Input.emulate_mouse_from_touch, "Native touch must not also generate mouse clicks")
+	var toggles = [0]
+	main.texture_button_play.toggled.connect(func(_pressed): toggles[0] += 1)
+	tap_button(main.texture_button_play)
+	check(toggles[0] == 1 and main.texture_button_play.button_pressed, "One native touch should start playback exactly once")
+	check(main._is_any_audio_playing(), "Native touch should leave audio playing")
+	tap_button(main.texture_button_play)
+	check(toggles[0] == 2 and not main.texture_button_play.button_pressed, "A second native touch should stop playback exactly once")
+	var upper_right = main._sheet_viewport.size * Vector2(0.75, 0.25)
+	sheet_touch(main, 0, upper_right, true)
+	sheet_touch(main, 0, upper_right, false)
+	check(main.from_bar == 1, "A single-finger score tap should advance one bar")
+	var lower_right = main._sheet_viewport.size * Vector2(0.75, 0.75)
+	sheet_touch(main, 0, lower_right, true)
+	sheet_touch(main, 0, lower_right, false)
+	check(main.from_bar == 1 and main.from_beat == 1, "A lower-half touch should advance one beat")
+	sheet_touch(main, 0, upper_right, true)
+	sheet_touch(main, 0, upper_right, false, true)
+	check(main.from_bar == 1, "Canceled touches must not navigate")
+	var old_zoom = main.zoom_factor
+	sheet_touch(main, 0, Vector2(100, 100), true)
+	sheet_touch(main, 1, Vector2(200, 100), true)
+	var pinch = InputEventScreenDrag.new()
+	pinch.index = 1
+	pinch.position = Vector2(250, 100)
+	pinch.relative = Vector2(50, 0)
+	main._on_sheet_texture_rect_gui_input(pinch)
+	sheet_touch(main, 1, pinch.position, false)
+	sheet_touch(main, 0, Vector2(100, 100), false)
+	check(main.zoom_factor > old_zoom, "Pinch zoom should work without mouse emulation")
+	check(main.from_bar == 1 and main.from_beat == 1, "Pinch gestures must not produce stray navigation taps")
+	main._set_zoom(old_zoom)
+	main._set_from(0, 0)
 	check(main.speed_gauge.max_speed_percent == 100.0, "The gauge should be full at normal speed")
 	main.speed_variants = ["100", "120", "80", "60"]
 	main.speed_variant_index = 1

@@ -9,6 +9,8 @@
 [ext_resource type="Texture2D" path="res://source/icons/bookmark.png" id="7_bookmark"]
 [ext_resource type="Texture2D" path="res://source/icons/intonation.png" id="8_intonation"]
 [ext_resource type="Script" path="res://source/view/main/speed_gauge.gd" id="9_speed_gauge"]
+[ext_resource type="PackedScene" path="res://source/view/shared/screen_theme_picker.tscn" id="10_theme_picker"]
+[ext_resource type="Shader" path="res://source/shader/lcd_display.gdshader" id="11_lcd"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_button_base"]
 content_margin_left = 20.0
@@ -188,29 +190,8 @@ corner_radius_bottom_left = 34
 shadow_color = Color(0, 0, 0, 0.55)
 shadow_size = 14
 
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_screen_theme_selector"]
-content_margin_left = 18.0
-content_margin_top = 8.0
-content_margin_right = 18.0
-content_margin_bottom = 8.0
-bg_color = Color(0.00784314, 0.00980392, 0.0117647, 0.9)
-border_width_left = 2
-border_width_top = 2
-border_width_right = 2
-border_width_bottom = 2
-border_color = Color(0.145098, 0.164706, 0.196078, 1)
-corner_radius_top_left = 12
-corner_radius_top_right = 12
-corner_radius_bottom_right = 12
-corner_radius_bottom_left = 12
-shadow_color = Color(0, 0, 0, 0.65)
-shadow_size = 10
-
-[sub_resource type="Shader" id="Shader_lcd_grid"]
-code = "shader_type canvas_item;\nuniform vec4 background_color : source_color = vec4(0.52, 0.65, 0.46, 1.0);\nuniform vec4 grid_color : source_color = vec4(0.05, 0.11, 0.045, 0.08);\nuniform vec4 scanline_color : source_color = vec4(0.0, 0.0, 0.0, 0.04);\nuniform vec4 inner_shadow_color : source_color = vec4(0.0, 0.0, 0.0, 0.32);\nuniform float cell_size = 4.0;\nuniform float line_width = 1.0;\nuniform float scanline_size = 3.0;\nuniform float corner_radius = 0.055;\nuniform float shadow_start = 0.93;\nuniform float shadow_end = 1.0;\nvoid fragment() {\n\tvec2 p = abs(UV - vec2(0.5)) * 2.0;\n\tvec2 corner = p - vec2(1.0 - corner_radius);\n\tfloat rounded_distance = length(max(corner, vec2(0.0))) - corner_radius;\n\tif (rounded_distance > 0.0) {\n\t\tdiscard;\n\t}\n\tvec2 grid = mod(FRAGCOORD.xy, vec2(cell_size));\n\tfloat grid_line = max(1.0 - step(line_width, grid.x), 1.0 - step(line_width, grid.y));\n\tfloat scanline = 1.0 - step(1.0, mod(FRAGCOORD.y, scanline_size));\n\tfloat edge = max(p.x, p.y);\n\tfloat corner_shadow = length(p) / 1.41421356;\n\tfloat shadow_amount = max(smoothstep(shadow_start, shadow_end, edge), smoothstep(shadow_start, shadow_end, corner_shadow));\n\tvec4 color = background_color;\n\tcolor.rgb = mix(color.rgb, grid_color.rgb, grid_line * grid_color.a);\n\tcolor.rgb = mix(color.rgb, scanline_color.rgb, scanline * scanline_color.a);\n\tcolor.rgb = mix(color.rgb, inner_shadow_color.rgb, shadow_amount * inner_shadow_color.a);\n\tCOLOR = color;\n}\n"
-
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_lcd_grid"]
-shader = SubResource("Shader_lcd_grid")
+shader = ExtResource("11_lcd")
 shader_parameter/background_color = Color(0.521569, 0.65098, 0.462745, 1)
 shader_parameter/grid_color = Color(0.0509804, 0.105882, 0.0431373, 0.08)
 shader_parameter/scanline_color = Color(0, 0, 0, 0.04)
@@ -442,7 +423,8 @@ grow_vertical = 2
 mouse_filter = 2
 color = Color(0, 0, 0, 0.75)
 
-[node name="ScreenThemeSelector" type="PanelContainer" parent="PanelContainer/HBoxContainer/PanelContainer2/SheetViewport"]
+[node name="ScreenThemeSelector" parent="PanelContainer/HBoxContainer/PanelContainer2/SheetViewport" instance=ExtResource("10_theme_picker")]
+unique_name_in_owner = true
 layout_mode = 1
 anchors_preset = 7
 anchor_left = 0.5
@@ -450,47 +432,11 @@ anchor_top = 1.0
 anchor_right = 0.5
 anchor_bottom = 1.0
 offset_left = -170.0
-offset_top = -48.0
+offset_top = -58.0
 offset_right = 170.0
 offset_bottom = -6.0
 grow_horizontal = 2
 grow_vertical = 0
-theme_override_styles/panel = SubResource("StyleBoxFlat_screen_theme_selector")
-
-[node name="HBoxContainer" type="HBoxContainer" parent="PanelContainer/HBoxContainer/PanelContainer2/SheetViewport/ScreenThemeSelector"]
-layout_mode = 2
-theme_override_constants/separation = 24
-alignment = 1
-
-[node name="ScreenThemeGreenButton" type="Button" parent="PanelContainer/HBoxContainer/PanelContainer2/SheetViewport/ScreenThemeSelector/HBoxContainer"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(28, 28)
-layout_mode = 2
-focus_mode = 0
-
-[node name="ScreenThemeWhiteButton" type="Button" parent="PanelContainer/HBoxContainer/PanelContainer2/SheetViewport/ScreenThemeSelector/HBoxContainer"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(28, 28)
-layout_mode = 2
-focus_mode = 0
-
-[node name="ScreenThemeBlueButton" type="Button" parent="PanelContainer/HBoxContainer/PanelContainer2/SheetViewport/ScreenThemeSelector/HBoxContainer"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(28, 28)
-layout_mode = 2
-focus_mode = 0
-
-[node name="ScreenThemePinkButton" type="Button" parent="PanelContainer/HBoxContainer/PanelContainer2/SheetViewport/ScreenThemeSelector/HBoxContainer"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(28, 28)
-layout_mode = 2
-focus_mode = 0
-
-[node name="ScreenThemeYellowButton" type="Button" parent="PanelContainer/HBoxContainer/PanelContainer2/SheetViewport/ScreenThemeSelector/HBoxContainer"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(28, 28)
-layout_mode = 2
-focus_mode = 0
 
 [node name="PanelContainer3" type="PanelContainer" parent="PanelContainer/HBoxContainer"]
 custom_minimum_size = Vector2(256, 0)
