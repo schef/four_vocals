@@ -1,0 +1,11 @@
+# Godot-generated editor, import, and shader caches (including export credentials).
+/.godot/
+
+# Local build outputs and signing keys.
+/export/
+/keystore/
+
+# Python caches.
+__pycache__/
+*.py[cod]
+.ruff_cache/

@@ -1,0 +1,331 @@
+{
+  "title": "Love Is Just Around Corner",
+  "tempo": "144",
+  "audio_start_position": "0:0",
+  "soprano_start_position": "0:0",
+  "alt_start_position": "0:0",
+  "tenor_start_position": "0:0",
+  "bass_start_position": "0:0",
+  "backing_track_start_position": "0:0",
+  "original_voices_start_position": "0:0",
+  "marks": [
+    {
+      "bar_number": 1,
+      "name": "A"
+    },
+    {
+      "bar_number": 9,
+      "name": "B"
+    },
+    {
+      "bar_number": 17,
+      "name": "C"
+    },
+    {
+      "bar_number": 25,
+      "name": "D"
+    },
+    {
+      "bar_number": 33,
+      "name": "D"
+    },
+    {
+      "bar_number": 42,
+      "name": "F"
+    },
+    {
+      "bar_number": 50,
+      "name": "G"
+    },
+    {
+      "bar_number": 58,
+      "name": "H"
+    }
+  ],
+  "bars": [
+    {
+      "bar_number": 1,
+      "x": 0.5103
+    },
+    {
+      "bar_number": 2,
+      "x": 322.6088
+    },
+    {
+      "bar_number": 3,
+      "x": 476.0468
+    },
+    {
+      "bar_number": 4,
+      "x": 695.1728
+    },
+    {
+      "bar_number": 5,
+      "x": 849.1638
+    },
+    {
+      "bar_number": 6,
+      "x": 1100.4068
+    },
+    {
+      "bar_number": 7,
+      "x": 1292.7668
+    },
+    {
+      "bar_number": 8,
+      "x": 1518.5968
+    },
+    {
+      "bar_number": 9,
+      "x": 1650.3368
+    },
+    {
+      "bar_number": 10,
+      "x": 1890.6468
+    },
+    {
+      "bar_number": 11,
+      "x": 2067.4868
+    },
+    {
+      "bar_number": 12,
+      "x": 2315.3468
+    },
+    {
+      "bar_number": 13,
+      "x": 2471.8468
+    },
+    {
+      "bar_number": 14,
+      "x": 2719.3368
+    },
+    {
+      "bar_number": 15,
+      "x": 2910.6268
+    },
+    {
+      "bar_number": 16,
+      "x": 3123.7368
+    },
+    {
+      "bar_number": 17,
+      "x": 3255.4768
+    },
+    {
+      "bar_number": 18,
+      "x": 3459.0468
+    },
+    {
+      "bar_number": 19,
+      "x": 3642.5768
+    },
+    {
+      "bar_number": 20,
+      "x": 3883.8768
+    },
+    {
+      "bar_number": 21,
+      "x": 4033.5968
+    },
+    {
+      "bar_number": 22,
+      "x": 4307.7468
+    },
+    {
+      "bar_number": 23,
+      "x": 4583.7668
+    },
+    {
+      "bar_number": 24,
+      "x": 4866.2468
+    },
+    {
+      "bar_number": 25,
+      "x": 5018.6468
+    },
+    {
+      "bar_number": 26,
+      "x": 5246.0068
+    },
+    {
+      "bar_number": 27,
+      "x": 5409.4168
+    },
+    {
+      "bar_number": 28,
+      "x": 5628.5368
+    },
+    {
+      "bar_number": 29,
+      "x": 5782.5368
+    },
+    {
+      "bar_number": 30,
+      "x": 6033.7768
+    },
+    {
+      "bar_number": 31,
+      "x": 6226.1368
+    },
+    {
+      "bar_number": 32,
+      "x": 6451.9668
+    },
+    {
+      "bar_number": 33,
+      "x": 6577.5868
+    },
+    {
+      "bar_number": 34,
+      "x": 6721.1268
+    },
+    {
+      "bar_number": 35,
+      "x": 6838.6468
+    },
+    {
+      "bar_number": 36,
+      "x": 6979.0768
+    },
+    {
+      "bar_number": 37,
+      "x": 7120.1568
+    },
+    {
+      "bar_number": 38,
+      "x": 7260.5868
+    },
+    {
+      "bar_number": 39,
+      "x": 7427.9068
+    },
+    {
+      "bar_number": 40,
+      "x": 7604.5668
+    },
+    {
+      "bar_number": 41,
+      "x": 7738.2968
+    },
+    {
+      "bar_number": 42,
+      "x": 7975.2168
+    },
+    {
+      "bar_number": 43,
+      "x": 8237.3368
+    },
+    {
+      "bar_number": 44,
+      "x": 8421.0268
+    },
+    {
+      "bar_number": 45,
+      "x": 8706.5268
+    },
+    {
+      "bar_number": 46,
+      "x": 8860.8468
+    },
+    {
+      "bar_number": 47,
+      "x": 9159.9068
+    },
+    {
+      "bar_number": 48,
+      "x": 9347.8368
+    },
+    {
+      "bar_number": 49,
+      "x": 9591.0268
+    },
+    {
+      "bar_number": 50,
+      "x": 9705.8768
+    },
+    {
+      "bar_number": 51,
+      "x": 9884.6868
+    },
+    {
+      "bar_number": 52,
+      "x": 10072.5268
+    },
+    {
+      "bar_number": 53,
+      "x": 10311.2268
+    },
+    {
+      "bar_number": 54,
+      "x": 10442.3268
+    },
+    {
+      "bar_number": 55,
+      "x": 10727.5268
+    },
+    {
+      "bar_number": 56,
+      "x": 10991.5268
+    },
+    {
+      "bar_number": 57,
+      "x": 11274.0268
+    },
+    {
+      "bar_number": 58,
+      "x": 11440.5268
+    },
+    {
+      "bar_number": 59,
+      "x": 11688.7268
+    },
+    {
+      "bar_number": 60,
+      "x": 11853.2268
+    },
+    {
+      "bar_number": 61,
+      "x": 12145.6268
+    },
+    {
+      "bar_number": 62,
+      "x": 12310.1268
+    },
+    {
+      "bar_number": 63,
+      "x": 12566.7268
+    },
+    {
+      "bar_number": 64,
+      "x": 12774.1268
+    },
+    {
+      "bar_number": 65,
+      "x": 13006.4268
+    },
+    {
+      "bar_number": 66,
+      "x": 13189.1268
+    },
+    {
+      "bar_number": 67,
+      "x": 13428.0268
+    },
+    {
+      "bar_number": 68,
+      "x": 13608.9268
+    },
+    {
+      "bar_number": 69,
+      "x": 13858.8268
+    },
+    {
+      "bar_number": 70,
+      "x": 14022.1268
+    },
+    {
+      "bar_number": 71,
+      "x": 14139.3268
+    }
+  ]
+}
