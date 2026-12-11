@@ -28,6 +28,53 @@ theme_override_constants/margin_top = 128
 theme_override_constants/margin_right = 128
 theme_override_constants/margin_bottom = 128
 
-[node name="SongList" type="VBoxContainer" parent="PanelContainer/MarginContainer"]
+[node name="Layout" type="VBoxContainer" parent="PanelContainer/MarginContainer"]
+layout_mode = 2
+theme_override_constants/separation = 24
+
+[node name="Title" type="Label" parent="PanelContainer/MarginContainer/Layout"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 48
+text = "FOUR VOCALS"
+
+[node name="Subtitle" type="Label" parent="PanelContainer/MarginContainer/Layout"]
+layout_mode = 2
+text = "Song library"
+
+[node name="SongList" type="ItemList" parent="PanelContainer/MarginContainer/Layout"]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_vertical = 3
+theme_override_font_sizes/font_size = 28
+theme_override_constants/v_separation = 20
+allow_reselect = true
+
+[node name="Actions" type="HBoxContainer" parent="PanelContainer/MarginContainer/Layout"]
+layout_mode = 2
+theme_override_constants/separation = 24
+
+[node name="OpenButton" type="Button" parent="PanelContainer/MarginContainer/Layout/Actions"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(260, 70)
+text = "Open song"
+
+[node name="ImportButton" type="Button" parent="PanelContainer/MarginContainer/Layout/Actions"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(300, 70)
+text = "Import from disk…"
+
+[node name="Status" type="Label" parent="PanelContainer/MarginContainer/Layout"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(0, 80)
+autowrap_mode = 3
+
+[node name="ImportDialog" type="FileDialog" parent="."]
+unique_name_in_owner = true
+title = "Import a Four Vocals song"
+file_mode = 0
+access = 2
+filters = PackedStringArray("*.fvsong ; Four Vocals song")
+use_native_dialog = true

@@ -247,6 +247,7 @@ layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
+offset_top = 72.0
 grow_horizontal = 2
 grow_vertical = 2
 
@@ -712,3 +713,24 @@ color = Color(1, 1, 1, 1)
 [node name="AudioStreamPlayerButtonPush" type="AudioStreamPlayer" parent="."]
 
 [node name="AudioStreamPlayerButtonRelease" type="AudioStreamPlayer" parent="."]
+
+[node name="BackButton" type="Button" parent="."]
+unique_name_in_owner = true
+offset_left = 12.0
+offset_top = 8.0
+offset_right = 260.0
+offset_bottom = 64.0
+theme_override_font_sizes/font_size = 24
+text = "‹ Song library"
+
+[node name="SongTitle" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchor_right = 1.0
+offset_left = 284.0
+offset_top = 8.0
+offset_right = -24.0
+offset_bottom = 64.0
+theme_override_font_sizes/font_size = 28
+vertical_alignment = 1
+clip_text = true

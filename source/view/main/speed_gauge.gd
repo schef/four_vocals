@@ -4,13 +4,19 @@ class_name SpeedGauge extends Control
 @export var min_speed_percent = 0.0
 @export var max_speed_percent = 100.0
 
-var arc_color = Color(0.0901961, 0.65098, 1, 1)
+const NORMAL_COLOR = Color(0.0901961, 0.65098, 1, 1)
+const FAST_COLOR = Color(1.0, 0.18, 0.15, 1)
+
+var arc_color = NORMAL_COLOR
 var tick_color = Color(0.72, 0.82, 0.95, 0.65)
 var dim_tick_color = Color(0.45, 0.55, 0.68, 0.35)
 var knob_color = Color(0.75, 0.9, 1, 1)
 
 func set_speed_percent(value):
 	speed_percent = value
+	arc_color = FAST_COLOR if speed_percent > 100.0 else NORMAL_COLOR
+	tick_color = Color(arc_color.lightened(0.65), 0.65)
+	knob_color = arc_color.lightened(0.72)
 	queue_redraw()
 
 func _draw():
@@ -29,7 +35,7 @@ func _draw():
 	var arc_radius = radius + 7.0
 	var tick_radius = radius - 3.0
 	draw_arc(center, arc_radius, start_angle, end_angle, 96, Color(0.04, 0.08, 0.12, 0.9), 6.0, true)
-	draw_arc(center, arc_radius, start_angle, current_angle, 96, Color(0.2, 0.8, 1, 0.24), 13.0, true)
+	draw_arc(center, arc_radius, start_angle, current_angle, 96, Color(arc_color, 0.24), 13.0, true)
 	draw_arc(center, arc_radius, start_angle, current_angle, 96, arc_color, 8.0, true)
 	for index in range(9):
 		var tick_ratio = float(index) / 8.0
@@ -43,6 +49,6 @@ func _draw():
 		draw_line(tick_inner, tick_outer, current_tick_color, 2.0, true)
 	var knob_direction = Vector2(cos(current_angle), sin(current_angle))
 	var knob_position = center + knob_direction * arc_radius
-	draw_circle(knob_position, 13.0, Color(0.09, 0.65, 1, 0.32))
+	draw_circle(knob_position, 13.0, Color(arc_color, 0.32))
 	draw_circle(knob_position, 8.0, knob_color)
 	draw_circle(knob_position, 4.0, Color(1, 1, 1, 1))

@@ -16,8 +16,15 @@ godot --editor --path .
 godot --path .
 ```
 
-The entry scene is `source/view/main/main.tscn`. The current song is selected
-by `song_directory` in `songs/song.gd`; there is no active song-selection UI.
+The app opens `source/view/menu/menu.tscn`, the song library. Select a song
+and choose **Open song** (or double-click it). **Song library** in the player
+returns to the menu and stops playback.
+
+**Import from disk…** opens a file picker for `.fvsong` packages. Valid songs
+are copied into the app's `user://songs/` directory and remain available after
+restart; identical packages are not added twice. The included song is
+available immediately without importing it. Import errors appear in the menu.
+The native file picker is used where supported, with Godot's picker as fallback.
 
 ## Song assets
 
@@ -59,12 +66,38 @@ fall back to that default. Older metadata without `score_end_x` remains
 supported; its cursor stays at the final bar's start during that bar.
 The shared legacy audio time offset remains configured in `songs/song.gd`.
 
+## Single-file song packages
+
+The first `.fvsong` version is defined in [docs/fvsong-v1.md](docs/fvsong-v1.md).
+It is a ZIP containing a versioned JSON manifest, an SVG score, and OGG tracks,
+with no audio offset fields. The first package is
+`songs/love-is-just-around-the-corner.fvsong`.
+
+The packer also includes optional `*_120.ogg` files when present, for 120%
+playback. These can be generated with FFmpeg's `atempo=1.2` filter; pitch is
+preserved. The player displays the speeds provided by each package.
+
+Build it from the current assets with:
+
+```sh
+python3 scripts/pack_fvsong.py songs/001 songs/love-is-just-around-the-corner.fvsong
+```
+
+Use `--overwrite` to regenerate an existing package. The menu and player load
+the package's SVG and OGG assets at runtime, without extracting files beside
+the application or requiring Godot import files. Imported track names and
+roles determine the player controls; absent tracks are hidden. The speed
+button offers speeds shared by all tracks, so changing a voice selection
+does not interrupt the available-speed list. A one-speed song disables it.
+The unpacked assets remain the source for rebuilding the included package.
+
 ## Checks
 
 ```sh
 godot --headless --path . --editor --quit
 godot --headless --path . --quit-after 90
 godot --headless --path . --script tests/playback_regressions.gd
+godot --headless --path . --script tests/song_library_regressions.gd
 python3 -m unittest discover -s tests -p 'test_*.py'
 ruff check scripts tests
 ```

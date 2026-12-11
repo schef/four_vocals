@@ -37,6 +37,9 @@ var swipe_sensitivity: float = 0
 @onready var button_mark = %MarkButton
 
 @onready var song = Song.new()
+@onready var song_library = get_node("/root/SongLibrary")
+var package: FvSong
+var tracks: Dictionary = {}
 
 var mute = -80.0
 var unmute = 0.0
@@ -105,6 +108,9 @@ var screen_theme_buttons: Array = []
 var screen_theme_color_index = 0
 
 func _ready():
+	package = song_library.selected_song
+	_setup_tracks()
+	%BackButton.pressed.connect(_return_to_library)
 	_sheet_viewport.gui_input.connect(_on_sheet_texture_rect_gui_input)	
 	_sheet_viewport.resized.connect(_update_score_layout)
 	Engine.max_fps = 30
@@ -114,6 +120,7 @@ func _ready():
 	button_mark.button_down.connect(self._on_mark_button_down)
 	button_mark.button_up.connect(self._on_mark_button_up)
 	_load_song_metadata()
+	%SongTitle.text = package.manifest.title if package != null else str(song_metadata.get("title", "Four Vocals"))
 	_load_score()
 	_update_score_layout()
 	button_push_player.stream = load("res://source/audio/ui/casete_player_button_push.ogg")
@@ -162,6 +169,81 @@ func _ready():
 	else:
 		_set_to(_get_max_bar_index(), 0)
 	_update_playback_cursor(0.0)
+
+func _return_to_library():
+	_stop_audio()
+	song_library.selected_song = null
+	get_tree().change_scene_to_file("res://source/view/menu/menu.tscn")
+
+func _notification(what):
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		_return_to_library()
+
+func _setup_tracks():
+	tracks = {
+		"soprano": {"player": soprano, "button": check_button_soprano, "role": "vocal"},
+		"alt": {"player": alt, "button": check_button_alt, "role": "vocal"},
+		"tenor": {"player": tenor, "button": check_button_tenor, "role": "vocal"},
+		"bass": {"player": bass, "button": check_button_bass, "role": "vocal"},
+		"backing_track": {"player": backing_track, "button": check_button_backing_track, "role": "backing"},
+		"original_voices": {"player": original_voices, "button": check_button_original_voices, "role": "reference"},
+	}
+	if package == null:
+		return
+	for track in tracks.values():
+		track.button.hide()
+		track.button.set_pressed_no_signal(false)
+	var package_tracks = {}
+	for definition in package.manifest.tracks:
+		var track = tracks.get(definition.id, {})
+		if track.is_empty():
+			var player = AudioStreamPlayer.new()
+			add_child(player)
+			var button = Button.new()
+			button.toggle_mode = true
+			button.size_flags_vertical = Control.SIZE_EXPAND_FILL
+			check_button_soprano.get_parent().add_child(button)
+			button.toggled.connect(_on_volume_changed.bind(player))
+			_connect_toggle_button_sound(button)
+			_set_button_action_mode(button)
+			track = {"player": player, "button": button}
+		track.role = definition.role
+		track.button.text = definition.name.replace(" ", "\n")
+		track.button.tooltip_text = definition.name
+		track.button.add_theme_font_size_override("font_size", 20)
+		track.button.add_theme_constant_override("icon_max_width", 32)
+		track.button.add_theme_constant_override("h_separation", 8)
+		track.button.clip_text = true
+		track.button.show()
+		track.button.set_pressed_no_signal(definition.role in ["vocal", "backing"])
+		package_tracks[definition.id] = track
+	tracks = package_tracks
+	if tracks.size() > 6:
+		var column = check_button_soprano.get_parent()
+		var panel = column.get_parent()
+		panel.remove_child(column)
+		var scroll = ScrollContainer.new()
+		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		panel.add_child(scroll)
+		scroll.add_child(column)
+		column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		for track in tracks.values():
+			track.button.custom_minimum_size.y = 96
+	var any_selected = false
+	for track in tracks.values():
+		any_selected = any_selected or track.button.button_pressed
+	if not any_selected:
+		tracks.values()[0].button.set_pressed_no_signal(true)
+	speed_factors = package.speeds()
+	speed_variant_index = speed_factors.find(1.0)
+	speed_variants = []
+	for speed in speed_factors:
+		speed_variants.append(String.num(speed * 100.0, 2).trim_suffix(".0"))
+	button_speed.disabled = speed_factors.size() < 2
+
+func _stop_audio():
+	for track in tracks.values():
+		track.player.stop()
 
 func _capture_voice_button_theme():
 	voice_button_normal_style = check_button_soprano.get_theme_stylebox("normal")
@@ -232,41 +314,29 @@ func _load_audio_streams():
 	var suffix = ""
 	if speed_variants[speed_variant_index] != "100":
 		suffix = "_" + speed_variants[speed_variant_index]
-	soprano.stream = load("%s/soprano%s.ogg" % [song.audio_location, suffix])
-	alt.stream = load("%s/alt%s.ogg" % [song.audio_location, suffix])
-	tenor.stream = load("%s/tenor%s.ogg" % [song.audio_location, suffix])
-	bass.stream = load("%s/bass%s.ogg" % [song.audio_location, suffix])
-	backing_track.stream = load("%s/backing_track%s.ogg" % [song.audio_location, suffix])
-	original_voices.stream = load("%s/original_voices%s.ogg" % [song.audio_location, suffix])
+	for track_id in tracks:
+		if package != null:
+			tracks[track_id].player.stream = package.audio_stream(track_id, speed_factors[speed_variant_index])
+		else:
+			tracks[track_id].player.stream = load("%s/%s%s.ogg" % [song.audio_location, track_id, suffix])
 	_update_stream_length()
 	_update_beat_duration()
 	max_beat = _get_audio_end_total_beat()
 
 func _update_stream_length():
 	stream_length = 0.0
-	if soprano.stream != null:
-		if soprano.stream.get_length() > stream_length:
-			stream_length = soprano.stream.get_length()
-	if alt.stream != null:
-		if alt.stream.get_length() > stream_length:
-			stream_length = alt.stream.get_length()
-	if tenor.stream != null:
-		if tenor.stream.get_length() > stream_length:
-			stream_length = tenor.stream.get_length()
-	if bass.stream != null:
-		if bass.stream.get_length() > stream_length:
-			stream_length = bass.stream.get_length()
-	if backing_track.stream != null:
-		if backing_track.stream.get_length() > stream_length:
-			stream_length = backing_track.stream.get_length()
-	if original_voices.stream != null:
-		if original_voices.stream.get_length() > stream_length:
-			stream_length = original_voices.stream.get_length()
+	for track in tracks.values():
+		if track.player.stream != null:
+			stream_length = maxf(stream_length, track.player.stream.get_length())
 
 func _update_speed_button_text():
 	button_speed.text = ""
 	speed_value_label.text = "%s%%" % speed_variants[speed_variant_index]
 	speed_gauge.set_speed_percent(float(speed_variants[speed_variant_index]))
+	if speed_gauge.speed_percent > 100.0:
+		speed_value_label.add_theme_color_override("font_color", SpeedGauge.FAST_COLOR)
+	else:
+		speed_value_label.remove_theme_color_override("font_color")
 
 func _connect_toggle_button_sound(button: BaseButton):
 	button.toggled.connect(_on_any_toggle_button_toggled)
@@ -304,9 +374,20 @@ func _set_button_pressed_state(button: BaseButton, pressed: bool):
 func _load_song_metadata():
 	bpm = song.bpm
 	beat_in_measure = song.beat_in_measure
-	var file = FileAccess.open(song.score_json_location, FileAccess.READ)
-	if file != null:
-		var parsed_metadata = JSON.parse_string(file.get_as_text())
+	var parsed_metadata
+	if package != null:
+		parsed_metadata = {
+			"tempo": package.manifest.timing.bpm,
+			"beats_per_bar": package.manifest.timing.beats_per_bar,
+			"bars": package.manifest.score.bars,
+			"score_end_x": package.manifest.score.score_end_x,
+			"marks": package.manifest.get("marks", []),
+		}
+	else:
+		var file = FileAccess.open(song.score_json_location, FileAccess.READ)
+		if file != null:
+			parsed_metadata = JSON.parse_string(file.get_as_text())
+	if parsed_metadata != null:
 		if parsed_metadata is Dictionary:
 			song_metadata = parsed_metadata
 			if song_metadata.has("tempo"):
@@ -370,6 +451,10 @@ func _update_beat_duration():
 		beat_duration = (60.0 / bpm) / speed_factor
 
 func _load_score():
+	if package != null:
+		_sheet_texture_rect.texture = package.score_texture
+		score_width = package.score_width
+		return
 	_sheet_texture_rect.texture = load(song.score_svg_location)
 	var file = FileAccess.open(song.score_svg_location, FileAccess.READ)
 	if file != null:
@@ -472,18 +557,10 @@ func _get_total_beat_for_track_audio_position(_position, track_name):
 
 func _get_audio_end_total_beat():
 	var total_beat = _get_audio_start_total_beat()
-	if soprano.stream != null:
-		total_beat = _get_max_audio_end_total_beat_for_track(total_beat, soprano.stream.get_length(), "soprano")
-	if alt.stream != null:
-		total_beat = _get_max_audio_end_total_beat_for_track(total_beat, alt.stream.get_length(), "alt")
-	if tenor.stream != null:
-		total_beat = _get_max_audio_end_total_beat_for_track(total_beat, tenor.stream.get_length(), "tenor")
-	if bass.stream != null:
-		total_beat = _get_max_audio_end_total_beat_for_track(total_beat, bass.stream.get_length(), "bass")
-	if backing_track.stream != null:
-		total_beat = _get_max_audio_end_total_beat_for_track(total_beat, backing_track.stream.get_length(), "backing_track")
-	if original_voices.stream != null:
-		total_beat = _get_max_audio_end_total_beat_for_track(total_beat, original_voices.stream.get_length(), "original_voices")
+	for track_id in tracks:
+		var stream = tracks[track_id].player.stream
+		if stream != null:
+			total_beat = _get_max_audio_end_total_beat_for_track(total_beat, stream.get_length(), track_id)
 	return total_beat
 
 func _get_max_audio_end_total_beat_for_track(current_total_beat, track_length, track_name):
@@ -520,12 +597,8 @@ func _play_audio_track_from_bar_beat(player, track_name, bar, beat):
 		player.stop()
 
 func _start_pending_audio_tracks(current_total_beat):
-	_start_pending_audio_track(soprano, "soprano", current_total_beat)
-	_start_pending_audio_track(alt, "alt", current_total_beat)
-	_start_pending_audio_track(tenor, "tenor", current_total_beat)
-	_start_pending_audio_track(bass, "bass", current_total_beat)
-	_start_pending_audio_track(backing_track, "backing_track", current_total_beat)
-	_start_pending_audio_track(original_voices, "original_voices", current_total_beat)
+	for track_id in tracks:
+		_start_pending_audio_track(tracks[track_id].player, track_id, current_total_beat)
 
 func _start_pending_audio_track(player, track_name, current_total_beat):
 	if not player.is_playing():
@@ -564,19 +637,10 @@ func _on_button_play_toggled(button_pressed):
 	if button_pressed:
 		if is_title_pressed:
 			_stop_intonation()
-		_play_audio_track_from_bar_beat(soprano, "soprano", from_bar, from_beat)
-		_play_audio_track_from_bar_beat(alt, "alt", from_bar, from_beat)
-		_play_audio_track_from_bar_beat(tenor, "tenor", from_bar, from_beat)
-		_play_audio_track_from_bar_beat(bass, "bass", from_bar, from_beat)
-		_play_audio_track_from_bar_beat(backing_track, "backing_track", from_bar, from_beat)
-		_play_audio_track_from_bar_beat(original_voices, "original_voices", from_bar, from_beat)
+		for track_id in tracks:
+			_play_audio_track_from_bar_beat(tracks[track_id].player, track_id, from_bar, from_beat)
 	else:
-		soprano.stop()
-		alt.stop()
-		tenor.stop()
-		bass.stop()
-		backing_track.stop()
-		original_voices.stop()
+		_stop_audio()
 	_display_from()
 
 func _on_speed_button_pressed():
@@ -587,12 +651,7 @@ func _on_speed_button_pressed():
 	if was_playing:
 		playback_total_beat = _get_current_playback_total_beat()
 		_set_button_pressed_state(texture_button_play, false)
-		soprano.stop()
-		alt.stop()
-		tenor.stop()
-		bass.stop()
-		backing_track.stop()
-		original_voices.stop()
+		_stop_audio()
 	if speed_variant_index >= speed_variants.size() - 1:
 		speed_variant_index = 0
 	else:
@@ -602,12 +661,8 @@ func _on_speed_button_pressed():
 	if was_playing:
 		var playback_bar = floori(float(playback_total_beat) / float(beat_in_measure))
 		var playback_beat = posmod(playback_total_beat, beat_in_measure)
-		_play_audio_track_from_bar_beat(soprano, "soprano", playback_bar, playback_beat)
-		_play_audio_track_from_bar_beat(alt, "alt", playback_bar, playback_beat)
-		_play_audio_track_from_bar_beat(tenor, "tenor", playback_bar, playback_beat)
-		_play_audio_track_from_bar_beat(bass, "bass", playback_bar, playback_beat)
-		_play_audio_track_from_bar_beat(backing_track, "backing_track", playback_bar, playback_beat)
-		_play_audio_track_from_bar_beat(original_voices, "original_voices", playback_bar, playback_beat)
+		for track_id in tracks:
+			_play_audio_track_from_bar_beat(tracks[track_id].player, track_id, playback_bar, playback_beat)
 		_set_button_pressed_state(texture_button_play, true)
 
 func _on_mark_button_down():
@@ -654,79 +709,35 @@ func _on_volume_changed(button_state, voice):
 	voice.set_volume_db([mute, unmute][int(button_state)])
 
 func _apply_volume_button_states():
-	_on_volume_changed(check_button_soprano.button_pressed, soprano)
-	_on_volume_changed(check_button_alt.button_pressed, alt)
-	_on_volume_changed(check_button_tenor.button_pressed, tenor)
-	_on_volume_changed(check_button_bass.button_pressed, bass)
-	_on_volume_changed(check_button_backing_track.button_pressed, backing_track)
-	_on_volume_changed(check_button_original_voices.button_pressed, original_voices)
+	for track in tracks.values():
+		_on_volume_changed(track.button.button_pressed, track.player)
 
 func _is_any_audio_playing():
-	var any_audio_playing = false
-	if soprano.is_playing():
-		any_audio_playing = true
-	elif alt.is_playing():
-		any_audio_playing = true
-	elif tenor.is_playing():
-		any_audio_playing = true
-	elif bass.is_playing():
-		any_audio_playing = true
-	elif backing_track.is_playing():
-		any_audio_playing = true
-	elif original_voices.is_playing():
-		any_audio_playing = true
-	return any_audio_playing
+	for track in tracks.values():
+		if track.player.is_playing():
+			return true
+	return false
 
 func _get_current_playback_position():
-	var playback_position = soprano.get_playback_position()
-	if soprano.is_playing():
-		playback_position = soprano.get_playback_position()
-	elif alt.is_playing():
-		playback_position = alt.get_playback_position()
-	elif tenor.is_playing():
-		playback_position = tenor.get_playback_position()
-	elif bass.is_playing():
-		playback_position = bass.get_playback_position()
-	elif backing_track.is_playing():
-		playback_position = backing_track.get_playback_position()
-	elif original_voices.is_playing():
-		playback_position = original_voices.get_playback_position()
-	return playback_position
+	for track in tracks.values():
+		if track.player.is_playing():
+			return track.player.get_playback_position()
+	return 0.0
 
 func _get_current_playback_track_name():
-	var track_name = ""
-	if soprano.is_playing():
-		track_name = "soprano"
-	elif alt.is_playing():
-		track_name = "alt"
-	elif tenor.is_playing():
-		track_name = "tenor"
-	elif bass.is_playing():
-		track_name = "bass"
-	elif backing_track.is_playing():
-		track_name = "backing_track"
-	elif original_voices.is_playing():
-		track_name = "original_voices"
-	return track_name
+	for track_id in tracks:
+		if tracks[track_id].player.is_playing():
+			return track_id
+	return ""
 
 func _get_current_playback_total_beat():
 	return _get_total_beat_for_track_audio_position(_get_current_playback_position(), _get_current_playback_track_name())
 
 func _get_track_name_for_voice(voice):
-	var track_name = ""
-	if voice == soprano:
-		track_name = "soprano"
-	elif voice == alt:
-		track_name = "alt"
-	elif voice == tenor:
-		track_name = "tenor"
-	elif voice == bass:
-		track_name = "bass"
-	elif voice == backing_track:
-		track_name = "backing_track"
-	elif voice == original_voices:
-		track_name = "original_voices"
-	return track_name
+	for track_id in tracks:
+		if tracks[track_id].player == voice:
+			return track_id
+	return ""
 
 func _get_audio_position_for_voice(bar, beat, voice):
 	return _get_audio_position_from_bar_beat_for_track(bar, beat, _get_track_name_for_voice(voice))
@@ -779,14 +790,9 @@ func _on_title_toggled(button_pressed):
 			intonation_start_bar = from_bar
 			intonation_start_beat = from_beat
 			intonation_pause_until = 0.0
-			if check_button_soprano.button_pressed:
-				intonation_voices.append(soprano)
-			if check_button_alt.button_pressed:
-				intonation_voices.append(alt)
-			if check_button_tenor.button_pressed:
-				intonation_voices.append(tenor)
-			if check_button_bass.button_pressed:
-				intonation_voices.append(bass)
+			for track in tracks.values():
+				if track.role == "vocal" and track.button.button_pressed:
+					intonation_voices.append(track.player)
 			if intonation_voices.is_empty():
 				_stop_intonation()
 			else:
@@ -806,34 +812,17 @@ func _stop_intonation():
 	intonation_voices = []
 	intonation_voice_index = 0
 	intonation_pause_until = 0.0
-	soprano.stop()
-	alt.stop()
-	tenor.stop()
-	bass.stop()
-	backing_track.stop()
-	original_voices.stop()
+	_stop_audio()
 	_set_button_pressed_state(button_title, false)
 	_update_intonation_button_highlight(null)
 
 func _update_intonation_button_highlight(active_voice):
-	check_button_soprano.modulate = normal_button_modulate
-	check_button_alt.modulate = normal_button_modulate
-	check_button_tenor.modulate = normal_button_modulate
-	check_button_bass.modulate = normal_button_modulate
-	check_button_backing_track.modulate = normal_button_modulate
-	check_button_original_voices.modulate = normal_button_modulate
-	_reset_voice_button_intonation_style(check_button_soprano)
-	_reset_voice_button_intonation_style(check_button_alt)
-	_reset_voice_button_intonation_style(check_button_tenor)
-	_reset_voice_button_intonation_style(check_button_bass)
-	if active_voice == soprano:
-		_apply_voice_button_intonation_style(check_button_soprano)
-	elif active_voice == alt:
-		_apply_voice_button_intonation_style(check_button_alt)
-	elif active_voice == tenor:
-		_apply_voice_button_intonation_style(check_button_tenor)
-	elif active_voice == bass:
-		_apply_voice_button_intonation_style(check_button_bass)
+	for track in tracks.values():
+		track.button.modulate = normal_button_modulate
+		if track.role == "vocal":
+			_reset_voice_button_intonation_style(track.button)
+			if track.player == active_voice:
+				_apply_voice_button_intonation_style(track.button)
 
 func _reset_voice_button_intonation_style(button: Button):
 	button.add_theme_stylebox_override("normal", voice_button_normal_style)

@@ -22,6 +22,19 @@ func run_checks():
 	root.add_child(main)
 	await process_frame
 	main.set_process(false)
+	check(main.speed_gauge.max_speed_percent == 100.0, "The gauge should be full at normal speed")
+	main.speed_variants = ["100", "120", "80", "60"]
+	main.speed_variant_index = 1
+	main._update_speed_button_text()
+	check(main.speed_gauge.arc_color == SpeedGauge.FAST_COLOR, "120% gauge should be red")
+	check(main.speed_gauge.speed_percent >= main.speed_gauge.max_speed_percent, "120% should saturate the normal gauge range")
+	check(main.speed_value_label.get_theme_color("font_color") == SpeedGauge.FAST_COLOR, "120% label should be red")
+	main.speed_variant_index = 0
+	main._update_speed_button_text()
+	check(main.speed_gauge.arc_color == SpeedGauge.NORMAL_COLOR, "100% gauge should return to blue")
+	check(main.speed_gauge.speed_percent == main.speed_gauge.max_speed_percent, "100% should fill the gauge")
+	check(not main.speed_value_label.has_theme_color_override("font_color"), "Normal speed should restore the label's theme color")
+	main.speed_variants = ["100", "80", "60"]
 	main.check_button_soprano.set_pressed_no_signal(true)
 	main.check_button_alt.set_pressed_no_signal(false)
 	main.check_button_tenor.set_pressed_no_signal(false)
@@ -48,7 +61,9 @@ func run_checks():
 	short_stream.data = samples
 	main.soprano.stream = short_stream
 	main.button_title.button_pressed = true
-	await create_timer(0.2).timeout
+	var audio_deadline = Time.get_ticks_msec() + 2000
+	while main.soprano.is_playing() and Time.get_ticks_msec() < audio_deadline:
+		await create_timer(0.05).timeout
 	check(not main.soprano.is_playing(), "Short preview should have finished naturally")
 	main._check_title_pressed()
 	check(main.intonation_voice_index == 1, "A naturally completed preview should advance")
