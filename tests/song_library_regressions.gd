@@ -64,11 +64,11 @@ func run_checks():
 	var previous_settings = library.settings_path
 	var previous_theme = library.screen_theme_index
 	var previous_cache_directory = library.package_cache_directory
-	var previous_cached_path = library._bundled_cache_path
+	var previous_cached_paths = library._bundled_cache_paths.duplicate()
 	library.storage_directory = "user://song_library_regression_%s" % Time.get_ticks_usec()
 	library.settings_path = library.storage_directory.path_join("settings.cfg")
 	library.package_cache_directory = library.storage_directory.path_join("cache")
-	library._bundled_cache_path = ""
+	library._bundled_cache_paths = {}
 	var bundled = FvSong.new()
 	var error = bundled.open(library.BUNDLED_SONG)
 	check(error == "", "Bundled package should load: " + error)
@@ -79,12 +79,21 @@ func run_checks():
 	check(bundled.speeds() == [1.0, 0.8, 0.6], "Bundled package should expose all three speeds")
 	var duplicate = library.import_song(library.BUNDLED_SONG)
 	check(duplicate.error == "" and duplicate.existing, "Importing the bundled package should not duplicate it")
+	var snowfall_duplicate = library.import_song(library.BUNDLED_SNOWFALL)
+	check(snowfall_duplicate.error == "" and snowfall_duplicate.existing and snowfall_duplicate.path == library.BUNDLED_SNOWFALL, "Importing Snowfall should reuse its bundled entry")
+	var duplicate_path = library.storage_directory.path_join(library._bundled_hash(library.BUNDLED_SNOWFALL) + ".fvsong")
+	created_files.append(duplicate_path)
+	check(library._copy_package(library.BUNDLED_SNOWFALL, duplicate_path) == OK, "Create a pre-existing imported copy for upgrade testing")
+	check(library._bundled_path_for_hash("e5ded1674f3f8d8a832e37d48bf445a09eb96323851ad26f69d2a069d676fddb") == library.BUNDLED_SNOWFALL, "The previously distributed Snowfall should map to its included entry")
 
 	change_scene_to_file("res://source/view/menu/menu.tscn")
 	await scene_changed
 	var menu = current_scene
 	var library_shader = menu.get_node("%Lcd").material.shader
-	check(menu.songs.size() >= 1, "Startup menu should list the bundled song")
+	check(menu.songs.size() == 2, "Fresh installs and upgraded libraries should show exactly two included songs")
+	check(menu.songs.all(func(entry): return entry.bundled), "Both default songs should be marked Included")
+	check(menu.get_node("%AppVersion").text == "v" + str(ProjectSettings.get_setting("application/config/version")), "App version should appear below the title")
+	check(menu.songs[0].song_version == "1.0.0", "Bundled song should expose its content version")
 	var cached_bundle = library._package_path(library.BUNDLED_SONG)
 	check(cached_bundle.begins_with(library.package_cache_directory + "/"), "Included song should be cached outside the APK")
 	check(FileAccess.get_sha256(cached_bundle) == FileAccess.get_sha256(library.BUNDLED_SONG), "Cached package must match the bundled asset")
@@ -93,6 +102,14 @@ func run_checks():
 	check(menu.find_child("OpenButton", true, false) == null, "Library should not have a separate Open button")
 	check(not menu.status.visible, "Library should not show instruction text on startup")
 	check(menu.import_button.custom_minimum_size.y == 44, "Import button should use the more compact touch target")
+	check(menu.delete_button.custom_minimum_size.y == menu.import_button.custom_minimum_size.y, "Delete and Import buttons should have matching heights")
+	var import_style = menu.import_button.get_theme_stylebox("normal")
+	for corner in range(4):
+		check(menu.delete_button.get_theme_stylebox("normal").get_corner_radius(corner) == import_style.get_corner_radius(corner), "Delete and Import should have the same corner rounding")
+	check(import_style.shadow_color.r == 0 and import_style.shadow_color.g == 0 and import_style.shadow_color.b == 0, "Import must not glow blue while idle")
+	check(menu.import_button.get_theme_stylebox("hover") == import_style, "Hover must not make Import look selected")
+	check(not menu.import_button.get_theme_stylebox("focus").draw_center, "Keyboard focus should only outline the Import button")
+	check(menu.get_node("%Case").get_theme_stylebox("panel").content_margin_bottom >= 32, "Actions should sit above the bottom screws")
 	check(menu.import_button.text == "IMPORT", "Import button should use the requested label")
 	menu.get_node("%ScreenThemeSelector").buttons[2].pressed.emit()
 	check(library.screen_theme_index == 2, "Library color buttons should change the shared screen color")
@@ -166,21 +183,43 @@ func run_checks():
 	check(restarted_settings.screen_theme_index == 4, "Screen color should survive application restart")
 	restarted_settings.free()
 	check(library.set_screen_theme(99) == ERR_INVALID_PARAMETER and library.screen_theme_index == 4, "Invalid color choices must not change the setting")
+	tap_song_card(library.BUNDLED_SNOWFALL)
+	await scene_changed
+	player = current_scene
+	check(player.bpm == 80 and player.beat_in_measure == 4 and player.song_bars.size() == 82, "Bundled Snowfall should retain its score timing and bars")
+	check(player.song_marks.size() == 7 and player.tracks.size() == 6, "Bundled Snowfall should retain its marks and tracks")
+	check(player.speed_factors == [1.2, 1.0, 0.8, 0.6], "Bundled Snowfall should offer all four speeds")
+	player.texture_button_play.button_pressed = true
+	check(player._is_any_audio_playing(), "Bundled Snowfall should play")
+	player._return_to_library()
+	await scene_changed
 
 	fixture_path = "user://song_import_test_%s.fvsong" % Time.get_ticks_usec()
 	created_files.append(fixture_path)
 	var manifest = {
 		"format": "four-vocals-song", "version": 1,
-		"title": "Import regression " + str(Time.get_ticks_usec()),
+		"title": "Snowfall",
 		"timing": {"bpm": 120, "beats_per_bar": 3},
 		"score": {"file": "score.svg", "layout": "horizontal", "bars": [{"bar_number": 1, "x": 0}], "score_end_x": 200},
 		"tracks": [{"id": "lead", "name": "Lead voice", "role": "vocal", "variants": [{"speed": 1.0, "file": "audio/lead.ogg"}]}],
 	}
 	write_package(fixture_path, manifest)
+	var legacy_song = FvSong.new()
+	check(legacy_song.open(fixture_path) == "", "Packages without song_version should still load")
+	check(legacy_song.manifest.song_version == "1.0.0", "Unversioned packages should default to 1.0.0")
+	legacy_song.reader.close()
+	manifest.song_version = "2.1.0"
+	write_package(fixture_path, manifest)
 	var expected_path = library.storage_directory.path_join(FileAccess.get_sha256(fixture_path) + ".fvsong")
 	created_files.append(expected_path)
 	menu = current_scene
 	await menu._import_song(fixture_path)
+	check(menu.songs.size() == 3, "A different version with the same title must remain a separate imported song")
+	for index in range(menu.songs.size()):
+		if menu.songs[index].path == expected_path:
+			check(menu.songs[index].song_version == "2.1.0", "Imported song version should reach the library")
+			var details = menu.song_list.get_child(index).find_children("*", "Label", true, false)[1]
+			check("v2.1.0" in details.text, "Song cards should display the package version")
 	check(FileAccess.file_exists(expected_path), "Import should persist a package in user storage")
 	var imported_again = library.import_song(fixture_path)
 	check(imported_again.error == "" and imported_again.existing, "Importing identical bytes should reuse the library entry")
@@ -213,7 +252,10 @@ func run_checks():
 	check(library.delete_song(fixture_path) != "", "Deletion must reject files outside the library")
 	await hold_song_card(library.BUNDLED_SONG)
 	current_scene.delete_button.pressed.emit()
-	check(current_scene.songs.is_empty(), "The included song should also be removable from the menu")
+	check(current_scene.songs.size() == 1 and current_scene.songs[0].path == library.BUNDLED_SNOWFALL, "Removing the original song must not hide Snowfall")
+	await hold_song_card(library.BUNDLED_SNOWFALL)
+	current_scene.delete_button.pressed.emit()
+	check(current_scene.songs.is_empty(), "Each included song should be independently removable, including imported duplicates")
 	fresh_library = load("res://songs/song_library.gd").new()
 	fresh_library.storage_directory = library.storage_directory
 	check(fresh_library.entries().is_empty(), "Library deletions should persist across restart")
@@ -222,12 +264,22 @@ func run_checks():
 	check(restored.error == "" and not restored.existing, "Import should restore a removed included song")
 	current_scene._refresh()
 	check(current_scene.songs.size() == 1, "Restored song should reappear in the library")
+	check(current_scene.songs[0].path == library.BUNDLED_SONG, "Restoring one included song must not restore the other")
+	restored = library.import_song(library.BUNDLED_SNOWFALL)
+	check(restored.error == "" and not restored.existing, "Snowfall should be independently restorable")
+	current_scene._refresh()
+	check(current_scene.songs.size() == 2, "Both restored songs should appear without duplicates")
 
 	manifest.version = 2
 	write_package(fixture_path, manifest)
 	var rejected = library.import_song(fixture_path)
 	check(rejected.error != "", "Unsupported format versions should be rejected")
 	manifest.version = 1
+	manifest.song_version = 7
+	write_package(fixture_path, manifest)
+	rejected = library.import_song(fixture_path)
+	check(rejected.error != "", "Non-string song versions should be rejected")
+	manifest.song_version = "2.1.0"
 	manifest.offset_seconds = 1
 	write_package(fixture_path, manifest)
 	rejected = library.import_song(fixture_path)
@@ -247,14 +299,15 @@ func run_checks():
 		if FileAccess.file_exists(path):
 			DirAccess.remove_absolute(path)
 	DirAccess.remove_absolute(library.settings_path)
-	DirAccess.remove_absolute(cached_bundle)
+	for cached_path in library._bundled_cache_paths.values():
+		DirAccess.remove_absolute(cached_path)
 	DirAccess.remove_absolute(library.package_cache_directory)
 	DirAccess.remove_absolute(library.storage_directory)
 	library.storage_directory = previous_storage
 	library.settings_path = previous_settings
 	library.screen_theme_index = previous_theme
 	library.package_cache_directory = previous_cache_directory
-	library._bundled_cache_path = previous_cached_path
+	library._bundled_cache_paths = previous_cached_paths
 	current_scene.queue_free()
 	await create_timer(0.3).timeout
 	print("Song library regression checks: %d failure(s)" % failures)

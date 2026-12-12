@@ -38,6 +38,7 @@ This example describes two bars and one track:
 {
   "format": "four-vocals-song",
   "version": 1,
+  "song_version": "1.0.0",
   "title": "Example song",
   "timing": {
     "bpm": 144,
@@ -74,6 +75,10 @@ This example describes two bars and one track:
 
 - `format` must be `"four-vocals-song"`; `version` must be the integer `1`.
   Readers must report unsupported versions rather than guess their meaning.
+- `song_version` is an optional nonempty string identifying the song package's content
+  revision, typically `"1.0.0"`. It is independent of the integer file-format
+  `version`. The library displays it on the song card. Older packages without
+  this field are treated as `"1.0.0"`.
 - `title` is a nonempty display string.
 - `timing.bpm` is a finite positive number in quarter-note beats per minute
   at normal speed. Version 1 uses constant tempo.
@@ -128,7 +133,7 @@ stays at its final endpoint while remaining audio can finish naturally.
 python3 scripts/pack_fvsong.py songs/001 songs/love-is-just-around-the-corner.fvsong
 ```
 
-The packer uses `score.json` for title, tempo, meter, bars, and marks. It
+The packer uses `score.json` for title, song_version, tempo, meter, bars, and marks. It
 discovers the six existing track names and their normal, `_120`, `_80`, and `_60`
 OGG variants. Absent tracks and optional variants are omitted; a speed variant
 without its normal-speed file is rejected. It drops known zero-valued legacy
@@ -143,10 +148,13 @@ must be resolved before packaging.
 
 Existing output files are preserved unless `--overwrite` is passed. The
 archive is built in a temporary file and published only after completion.
+Set `song_version` in `score.json` before rebuilding a revised song package.
+If omitted, the packer writes `"song_version": "1.0.0"` into the manifest.
 
 ## Current application support
 
-The app starts in a song-selection menu with the first package included.
+The app starts in a song-selection menu with Love Is Just Around Corner and
+Snowfall included.
 Users can import packages from disk, then open them in the player. Imported
 archives are copied to `user://songs/` under their SHA-256 digest; identical
 packages reuse the existing entry. The player reads the SVG and OGG data

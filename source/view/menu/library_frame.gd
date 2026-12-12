@@ -1,6 +1,6 @@
 extends PanelContainer
 
-const SCREW_INSET = 14.0
+const SCREW_INSET = 18.0
 
 func _ready():
 	resized.connect(queue_redraw)

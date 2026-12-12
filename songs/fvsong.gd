@@ -3,6 +3,7 @@ class_name FvSong extends RefCounted
 const MAX_ARCHIVE_BYTES = 512 * 1024 * 1024
 const MAX_MEMBER_BYTES = 128 * 1024 * 1024
 const MAX_MANIFEST_BYTES = 1024 * 1024
+const DEFAULT_SONG_VERSION = "1.0.0"
 
 var path = ""
 var manifest: Dictionary = {}
@@ -84,17 +85,20 @@ func _check_archive() -> String:
 		return "The ZIP directory has unexpected data."
 	return ""
 
-func title_from_archive(package_path: String) -> String:
+func summary_from_archive(package_path: String) -> Dictionary:
 	path = package_path
+	var summary = {"title": path.get_file().get_basename(), "song_version": DEFAULT_SONG_VERSION}
 	if _check_archive() != "" or not member_sizes.has("manifest.json") or member_sizes["manifest.json"] > MAX_MANIFEST_BYTES:
-		return path.get_file().get_basename()
+		return summary
 	if reader.open(path) != OK:
-		return path.get_file().get_basename()
+		return summary
 	var parsed = JSON.parse_string(reader.read_file("manifest.json").get_string_from_utf8())
 	reader.close()
 	if parsed is Dictionary and _text(parsed.get("title")):
-		return parsed.title
-	return path.get_file().get_basename()
+		summary.title = parsed.title
+		if _text(parsed.get("song_version")):
+			summary.song_version = parsed.song_version.strip_edges()
+	return summary
 
 func _safe_path(value: String) -> bool:
 	if value.is_empty() or value.contains("\\") or value.contains(":"):
@@ -132,6 +136,10 @@ func _load_contents() -> String:
 		return "Unsupported song format or version (expected .fvsong version 1)."
 	if not _text(manifest.get("title")):
 		return "The song needs a title."
+	var song_version = manifest.get("song_version", DEFAULT_SONG_VERSION)
+	if not _text(song_version):
+		return "song_version must be a nonempty string."
+	manifest.song_version = song_version.strip_edges()
 	var timing = manifest.get("timing")
 	if not timing is Dictionary:
 		return "The song needs timing metadata."

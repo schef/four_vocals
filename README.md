@@ -22,11 +22,14 @@ is portrait, with 70-unit song cards and a 44-unit import button. The player
 switches to landscape. Android Back returns to the portrait menu and stops
 playback. The Android player omits the title/menu header; the desktop player
 keeps its song title and **Song library** button.
+The app version appears below **FOUR VOCALS**. Each song card displays the
+package's `song_version`; older unversioned packages display `v1.0.0`.
 
 Hold a song card for 0.6 seconds to turn it red and reveal **Delete song**.
 Scrolling cancels the hold. Tap the red card again, or use Android Back, to
 cancel deletion. Deleting an imported song removes only its private library
-copy. Deleting the included song hides it; importing its package restores it.
+copy. Deleting an included song hides only that song; importing its package
+restores it.
 
 The library uses the player's retro hardware/LCD style, with a green LED
 scanner sweeping back and forth in the header.
@@ -41,10 +44,12 @@ insets are applied inside the frame to keep the controls accessible.
 
 **IMPORT** opens a file picker for `.fvsong` packages. Valid songs
 are copied into the app's `user://songs/` directory and remain available after
-restart; identical packages are not added twice. The included song is
-available immediately without importing it. Import errors appear in the menu.
+restart; identical packages are not added twice. **Love Is Just Around Corner**
+and **Snowfall** are both included and available on a fresh install. Known
+identical older imports are shown only once as included songs; different song
+versions remain separate. Import errors appear in the menu.
 The native file picker is used where supported, with Godot's picker as fallback.
-The included package is cached in `user://song_cache/` before opening, avoiding
+Included packages are cached in `user://song_cache/` before opening, avoiding
 repeated ZIP seeks inside the Android APK. Song titles are cached during the
 session so returning to the portrait library does not reread every archive.
 
@@ -76,7 +81,8 @@ Review the coordinates and numbering,
 then incorporate it into `score.json`, preserving tempo, marks, and audio
 offsets. Multi-system scores are not supported by this x-only layout.
 
-`score.json` contains `tempo`, `beats_per_bar` (a positive integer), `bars`
+`score.json` contains `song_version` (a string, default `"1.0.0"`), `tempo`,
+`beats_per_bar` (a positive integer), `bars`
 (`bar_number` and `x`), `score_end_x`, optional `marks`
 (`bar_number` and `name`), and optional audio start positions. Start positions
 can be zero-based `"bar:beat"` strings, objects with `bar` and `beat`, or
@@ -92,14 +98,17 @@ The shared legacy audio time offset remains configured in `songs/song.gd`.
 
 The first `.fvsong` version is defined in [docs/fvsong-v1.md](docs/fvsong-v1.md).
 It is a ZIP containing a versioned JSON manifest, an SVG score, and OGG tracks,
-with no audio offset fields. The first package is
-`songs/love-is-just-around-the-corner.fvsong`.
+with no audio offset fields. Both bundled packages use song version `1.0.0`:
+
+- `songs/love-is-just-around-the-corner.fvsong`: 70 bars, six tracks, 100/80/60% speeds.
+- `songs/snowfall.fvsong`: 82 bars at 80 BPM, six tracks, 120/100/80/60% speeds,
+  and rehearsal marks A–G.
 
 The packer also includes optional `*_120.ogg` files when present, for 120%
 playback. These can be generated with FFmpeg's `atempo=1.2` filter; pitch is
 preserved. The player displays the speeds provided by each package.
 
-Build it from the current assets with:
+Build the first package from its unpacked assets with:
 
 ```sh
 python3 scripts/pack_fvsong.py songs/001 songs/love-is-just-around-the-corner.fvsong
@@ -111,7 +120,8 @@ the application or requiring Godot import files. Imported track names and
 roles determine the player controls; absent tracks are hidden. The speed
 button offers speeds shared by all tracks, so changing a voice selection
 does not interrupt the available-speed list. A one-speed song disables it.
-The unpacked assets remain the source for rebuilding the included package.
+Snowfall's authoring files are maintained separately; its complete playback
+package is included here.
 
 ## Checks
 
@@ -133,8 +143,9 @@ Install the export templates matching your Godot version and configure the
 Android SDK and Java SDK in Godot's editor settings. Use the existing Android
 preset in the Export dialog; it targets ARM64 and writes
 `export/four_vocals.apk`. Configure signing credentials locally for your build.
-Keep `*.fvsong` in the preset's include filter: the included song must be
-inside the APK as `assets/songs/love-is-just-around-the-corner.fvsong`.
+Keep `*.fvsong` in the preset's include filter: both packages must be inside
+the APK as `assets/songs/love-is-just-around-the-corner.fvsong` and
+`assets/songs/snowfall.fvsong`.
 
 Generated `.godot/` caches, local export outputs, signing keys, and Python
 caches are ignored. Godot recreates its caches on import.

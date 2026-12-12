@@ -58,6 +58,9 @@ def build_manifest(song_dir: Path) -> tuple[dict, list[tuple[Path, str]]]:
     title = metadata.get("title")
     if not isinstance(title, str) or not title.strip():
         raise ValueError("title must be a nonempty string")
+    song_version = metadata.get("song_version", "1.0.0")
+    if not isinstance(song_version, str) or not song_version.strip():
+        raise ValueError("song_version must be a nonempty string")
     # Existing song metadata stores tempo as a string.
     tempo_value = metadata.get("tempo")
     if isinstance(tempo_value, str):
@@ -140,6 +143,7 @@ def build_manifest(song_dir: Path) -> tuple[dict, list[tuple[Path, str]]]:
     manifest = {
         "format": "four-vocals-song",
         "version": 1,
+        "song_version": song_version.strip(),
         "title": title,
         "timing": {"bpm": bpm, "beats_per_bar": int(beats_per_bar)},
         "score": {

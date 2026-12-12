@@ -30,6 +30,7 @@ func _notification(what):
 
 func _ready():
 	SongLibrary.configure_window(false)
+	%AppVersion.text = "v%s" % ProjectSettings.get_setting("application/config/version", "development")
 	%Case.add_theme_stylebox_override("panel", %Case.get_theme_stylebox("panel").duplicate())
 	SongLibrary.screen_theme_changed.connect(_apply_screen_theme)
 	_apply_screen_theme(SongLibrary.screen_theme_index)
@@ -48,9 +49,13 @@ func _ready():
 	delete_style.border_color = Color("ff534d")
 	delete_style.set_border_width_all(2)
 	delete_style.set_corner_radius_all(14)
-	delete_button.add_theme_stylebox_override("normal", delete_style)
-	delete_button.add_theme_stylebox_override("hover", delete_style)
-	delete_button.add_theme_stylebox_override("pressed", delete_style)
+	var delete_button_style = delete_style.duplicate()
+	var import_style = import_button.get_theme_stylebox("normal")
+	for corner in range(4):
+		delete_button_style.set_corner_radius(corner, import_style.get_corner_radius(corner))
+	delete_button.add_theme_stylebox_override("normal", delete_button_style)
+	delete_button.add_theme_stylebox_override("hover", delete_button_style)
+	delete_button.add_theme_stylebox_override("pressed", delete_button_style)
 	delete_button.pressed.connect(_delete_selected_song)
 	hold_timer.timeout.connect(_on_hold_timeout)
 	%SongScroll.scroll_started.connect(_cancel_hold)
@@ -71,8 +76,8 @@ func _update_margins():
 	var top = 10
 	var bottom = 10
 	var case_style: StyleBoxFlat = %Case.get_theme_stylebox("panel")
-	case_style.content_margin_top = 18
-	case_style.content_margin_bottom = 18
+	case_style.content_margin_top = 32
+	case_style.content_margin_bottom = 32
 	if OS.has_feature("mobile"):
 		margin = 0
 		top = 0
@@ -81,8 +86,8 @@ func _update_margins():
 		var window_size = get_window().size
 		if window_size.y > 0 and safe_area.has_area():
 			var ratio = size.y / window_size.y
-			case_style.content_margin_top = maxf(18, ceili(safe_area.position.y * ratio) + 8)
-			case_style.content_margin_bottom = maxf(18, ceili((window_size.y - safe_area.end.y) * ratio) + 8)
+			case_style.content_margin_top = maxf(32, ceili(safe_area.position.y * ratio) + 8)
+			case_style.content_margin_bottom = maxf(32, ceili((window_size.y - safe_area.end.y) * ratio) + 8)
 	%MarginContainer.add_theme_constant_override("margin_left", margin)
 	%MarginContainer.add_theme_constant_override("margin_right", margin)
 	%MarginContainer.add_theme_constant_override("margin_top", top)
@@ -102,6 +107,9 @@ func _update_player_sizing():
 	# different logical viewport units. Song-card hit areas remain unchanged.
 	player_style_scale = player_scale / menu_scale
 	%Title.add_theme_font_size_override("font_size", maxi(1, roundi(28 * player_style_scale)))
+	%AppVersion.add_theme_font_size_override("font_size", maxi(1, roundi(20 * player_style_scale)))
+	%AppVersion.offset_top = %Title.offset_top + %Title.get_theme_font_size("font_size") * 1.35 + 4 * player_style_scale
+	%AppVersion.offset_bottom = %AppVersion.offset_top + maxi(10, ceili(24 * player_style_scale))
 	%Subtitle.add_theme_font_size_override("font_size", maxi(1, roundi(28 * player_style_scale)))
 	%HeaderCaption.add_theme_font_size_override("font_size", maxi(1, roundi(14 * player_style_scale)))
 	import_button.add_theme_font_size_override("font_size", maxi(1, roundi(36 * player_style_scale)))
@@ -167,7 +175,9 @@ func _song_button(entry: Dictionary) -> Button:
 	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	labels.add_child(title)
 	var detail = Label.new()
-	detail.text = "Included song" if entry.bundled else "Imported song"
+	var source_label = "Included song" if entry.bundled else "Imported song"
+	detail.text = "%s · v%s" % [source_label, entry.get("song_version", FvSong.DEFAULT_SONG_VERSION)]
+	detail.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	detail.add_theme_font_size_override("font_size", maxi(1, roundi(28 * player_style_scale)))
 	detail.add_theme_color_override("font_color", LCD_INK)
 	detail.mouse_filter = Control.MOUSE_FILTER_IGNORE

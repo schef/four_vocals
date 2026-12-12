@@ -43,6 +43,7 @@ class FvsongTests(unittest.TestCase):
         (self.song_dir / "unrelated.mp3").write_bytes(b"not included")
         manifest = pack_song(self.song_dir, self.output)
         self.assertEqual(manifest["version"], 1)
+        self.assertEqual(manifest["song_version"], "1.0.0")
         self.assertEqual(manifest["timing"], {"bpm": 120.0, "beats_per_bar": 4})
         self.assertEqual(manifest["score"]["score_end_x"], 200)
         self.assertEqual([variant["speed"] for variant in manifest["tracks"][0]["variants"]], [1.0, 1.2, 0.8])
@@ -66,6 +67,23 @@ class FvsongTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "no audio offsets"):
                     pack_song(self.song_dir, self.output)
                 self.assertFalse(self.output.exists())
+
+    def test_song_version_is_separate_from_format_version(self):
+        self.metadata["song_version"] = "2.3.4"
+        self.write_metadata()
+        manifest = pack_song(self.song_dir, self.output)
+        self.assertEqual(manifest["version"], 1)
+        self.assertEqual(manifest["song_version"], "2.3.4")
+        with zipfile.ZipFile(self.output) as archive:
+            self.assertEqual(json.loads(archive.read("manifest.json"))["song_version"], "2.3.4")
+
+    def test_invalid_song_versions_are_rejected(self):
+        for value in ("", "  ", None, 1, False):
+            with self.subTest(value=value):
+                self.metadata["song_version"] = value
+                self.write_metadata()
+                with self.assertRaisesRegex(ValueError, "song_version"):
+                    build_manifest(self.song_dir)
 
     def test_zero_legacy_object_offset_is_accepted(self):
         self.metadata["audio_start_position"] = {"bar_number": 1, "beat": 0}
