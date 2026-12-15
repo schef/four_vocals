@@ -8,6 +8,8 @@ const DEFAULT_SONG_VERSION = "1.0.0"
 var path = ""
 var manifest: Dictionary = {}
 var score_texture: Texture2D
+var score_svg = ""
+var score_height = 1.0
 var score_width = 1.0
 var member_sizes: Dictionary = {}
 var reader = ZIPReader.new()
@@ -245,13 +247,25 @@ func _load_score() -> String:
 	var pixel_height = _svg_length(height_attribute, height)
 	if pixel_width <= 0 or pixel_height <= 0:
 		return "Unsupported SVG width or height."
-	var scale_factor = minf(1.0, 16384.0 / maxf(pixel_width, pixel_height))
+	var texture_limit = 16384.0
+	if OS.has_feature("web"):
+		var browser_limit = JavaScriptBridge.eval("""
+			const gl = document.getElementById('canvas').getContext('webgl2');
+			gl ? gl.getParameter(gl.MAX_TEXTURE_SIZE) : 4096;
+		""")
+		texture_limit = minf(texture_limit, float(browser_limit))
+	var scale_factor = minf(1.0, texture_limit / maxf(pixel_width, pixel_height))
 	if pixel_width * pixel_height * scale_factor * scale_factor > 32 * 1024 * 1024:
 		return "The score image exceeds the 32-megapixel limit."
 	var image = Image.new()
 	if image.load_svg_from_string(svg, scale_factor) != OK:
 		return "Cannot render the SVG score."
+	if maxi(image.get_width(), image.get_height()) > int(texture_limit):
+		var resize_scale = texture_limit / maxi(image.get_width(), image.get_height())
+		image.resize(maxi(1, floori(image.get_width() * resize_scale)), maxi(1, floori(image.get_height() * resize_scale)))
 	score_texture = ImageTexture.create_from_image(image)
+	score_svg = svg
+	score_height = height
 	return ""
 
 func _svg_length(value: String, fallback: float) -> float:

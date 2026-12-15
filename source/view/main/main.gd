@@ -416,6 +416,8 @@ func _load_score():
 	if package != null:
 		_sheet_texture_rect.texture = package.score_texture
 		score_width = package.score_width
+		score_height = package.score_height
+		_setup_score_tiles(package.score_svg)
 		return
 	_sheet_texture_rect.texture = load(song.score_svg_location)
 	var file = FileAccess.open(song.score_svg_location, FileAccess.READ)
@@ -425,6 +427,16 @@ func _load_score():
 		if view_box_match != null:
 			score_width = float(view_box_match.get_string(3))
 			score_height = float(view_box_match.get_string(4))
+			_setup_score_tiles(svg_text)
+
+func _setup_score_tiles(svg: String):
+	var renderer = SvgScoreTiles.new()
+	_sheet_texture_rect.add_child(renderer)
+	if renderer.configure(svg, Vector2(score_width, score_height), _sheet_texture_rect.texture):
+		# Hide only the original full-score texture, not the tiled child.
+		_sheet_texture_rect.self_modulate.a = 0.0
+	else:
+		renderer.queue_free()
 
 func _update_score_layout():
 	if _sheet_texture_rect.texture != null:
@@ -578,7 +590,10 @@ func _process(delta):
 		var current_total_beat = _get_current_playback_total_beat()
 		var current_measure = floori(float(current_total_beat) / float(beat_in_measure))
 		texture_button_play.text = "%02d:%01d\nPLAY" % [_get_display_bar_number(current_measure), posmod(current_total_beat, beat_in_measure) + 1]
-		cursor_position = (current_total_beat - _get_audio_start_total_beat()) * beat_duration + song.start_offset
+		# Preserve sub-beat audio time; rounding to the displayed beat makes
+		# the cursor trail the music by up to a full beat.
+		var track_start_beat = _get_audio_start_total_beat_for_track(_get_current_playback_track_name())
+		cursor_position = _position + (track_start_beat - _get_audio_start_total_beat()) * beat_duration
 		if not is_title_pressed:
 			_start_pending_audio_tracks(current_total_beat)
 	else:

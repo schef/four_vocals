@@ -92,6 +92,8 @@ func _hidden_marker(path: String) -> String:
 	return storage_directory.path_join(".bundled-hidden-" + path.get_file().get_basename())
 
 func _package_path(path: String) -> String:
+	if OS.has_feature("web"):
+		return path
 	if path not in BUNDLED_SONGS:
 		return path
 	if _bundled_cache_paths.has(path) and FileAccess.file_exists(_bundled_cache_paths[path]):
@@ -170,7 +172,8 @@ func import_song(path: String) -> Dictionary:
 	source.close()
 	if DirAccess.make_dir_recursive_absolute(storage_directory) != OK:
 		return {"error": "Cannot create the song library."}
-	var temporary = storage_directory.path_join(Crypto.new().generate_random_bytes(16).hex_encode() + ".tmp")
+	var temporary_directory = "/tmp" if OS.has_feature("web") else storage_directory
+	var temporary = temporary_directory.path_join(Crypto.new().generate_random_bytes(16).hex_encode() + ".tmp")
 	if _copy_package(path, temporary) != OK:
 		DirAccess.remove_absolute(temporary)
 		return {"error": "Cannot copy the song into the library."}
@@ -197,7 +200,15 @@ func import_song(path: String) -> Dictionary:
 	if FileAccess.file_exists(destination):
 		DirAccess.remove_absolute(temporary)
 		return {"error": "", "path": destination, "existing": true}
-	if DirAccess.rename_absolute(temporary, destination) != OK:
+	# Browser temporary files live outside IndexedDB to avoid syncing files
+	# that are removed during validation. Copy across the filesystem mounts.
+	if OS.has_feature("web"):
+		var copy_error = _copy_package(temporary, destination)
+		DirAccess.remove_absolute(temporary)
+		if copy_error != OK:
+			DirAccess.remove_absolute(destination)
+			return {"error": "Cannot save the imported song."}
+	elif DirAccess.rename_absolute(temporary, destination) != OK:
 		DirAccess.remove_absolute(temporary)
 		return {"error": "Cannot save the imported song."}
 	return {"error": "", "path": destination, "existing": false}

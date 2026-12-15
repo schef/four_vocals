@@ -20,6 +20,7 @@ var delete_card: Button
 var delete_song: Dictionary = {}
 var suppress_release = false
 var player_style_scale = 1.0
+var web_import_callback: JavaScriptObject
 
 func _notification(what):
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
@@ -61,10 +62,57 @@ func _ready():
 	%SongScroll.scroll_started.connect(_cancel_hold)
 	resized.connect(_update_margins)
 	_update_margins()
-	import_button.pressed.connect(func(): file_dialog.popup_centered_ratio(0.8))
+	import_button.pressed.connect(_choose_import)
 	file_dialog.file_selected.connect(_import_song)
 	_refresh()
 	status.hide()
+
+func _choose_import():
+	if not OS.has_feature("web"):
+		file_dialog.popup_centered_ratio(0.8)
+		return
+	web_import_callback = JavaScriptBridge.create_callback(_receive_web_import)
+	JavaScriptBridge.get_interface("window").fourVocalsImport = web_import_callback
+	JavaScriptBridge.eval("""
+		const input = document.createElement('input');
+		input.type = 'file';
+		input.accept = '.fvsong';
+		input.onchange = async () => {
+			const file = input.files[0];
+			if (!file) return;
+			if (file.size > 512 * 1024 * 1024) {
+				window.fourVocalsImport(null, 'The package exceeds the 512 MiB import limit.');
+				return;
+			}
+			try {
+				window.fourVocalsImport(await file.arrayBuffer(), '');
+			} catch (error) {
+				window.fourVocalsImport(null, 'Cannot read this file.');
+			}
+		};
+		input.click();
+	""")
+
+func _receive_web_import(arguments: Array):
+	if not str(arguments[1]).is_empty():
+		status.text = str(arguments[1])
+		status.show()
+		return
+	var path = "/tmp/four-vocals-browser-import.tmp"
+	var file = FileAccess.open(path, FileAccess.WRITE)
+	if file == null:
+		status.text = "Cannot save the selected package."
+		status.show()
+		return
+	file.store_buffer(JavaScriptBridge.js_buffer_to_packed_byte_array(arguments[0]))
+	var error = file.get_error()
+	file.close()
+	if error == OK:
+		await _import_song(path)
+	else:
+		status.text = "Cannot save the selected package."
+		status.show()
+	DirAccess.remove_absolute(path)
 
 func _apply_screen_theme(index: int):
 	var color = SongLibrary.SCREEN_THEME_COLORS[index]
@@ -106,6 +154,8 @@ func _update_player_sizing():
 	# Match rendered player pixels, rather than comparing the two scenes' very
 	# different logical viewport units. Song-card hit areas remain unchanged.
 	player_style_scale = player_scale / menu_scale
+	if OS.has_feature("web"):
+		player_style_scale = maxf(player_style_scale, 0.5)
 	%Title.add_theme_font_size_override("font_size", maxi(1, roundi(28 * player_style_scale)))
 	%AppVersion.add_theme_font_size_override("font_size", maxi(1, roundi(20 * player_style_scale)))
 	%AppVersion.offset_top = %Title.offset_top + %Title.get_theme_font_size("font_size") * 1.35 + 4 * player_style_scale
