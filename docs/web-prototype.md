@@ -26,6 +26,34 @@ including filtering gutters. Nearby horizontal sections are prefetched, one
 section per frame. A low-resolution preview fills any sections still loading.
 Bar positions and playback continue to use the original SVG coordinates.
 
+## Audio preparation
+
+The Web build prepares the selected speed's audio samples while opening the
+song, before Play is available. Changing speed prepares the new variants.
+Play, replay, seeking and intonation reuse those decoded buffers. Audio remains
+on Godot's sample playback path; the single-threaded streaming path was tested
+but did not sustain reliable output in the browser test.
+
+`source/audio/web_audio_samples.gd` contains a guarded Godot 4.7.2 JavaScript
+adapter: its sample getter shares the existing immutable `AudioBuffer` instead
+of copying the full recording for every playback. Sources, gain controls and
+playback-position reporting remain managed by Godot. Old song buffers are
+explicitly released on speed changes and when leaving the player, because the
+engine does not expose sample unregistration to GDScript. Engine upgrades must
+retest this adapter; an incompatible getter falls back to standard playback
+with a warning. Preloading still requires memory for the current six decoded
+tracks, but eliminates the extra full-track playback copies.
+
+The browser regression test requires Playwright and a Chromium executable:
+
+```sh
+NODE_PATH=/path/to/node_modules CHROMIUM=/usr/bin/chromium \
+  node tests/web_audio_regressions.cjs https://YOUR_HOST/four-vocals/
+```
+
+It checks Play/replay buffer reuse, synchronized starts, music output, voice
+toggles, seeking, speed changes, intonation and release of old decoded buffers.
+
 Godot requires HTTPS (or localhost). For private-network testing, create a TLS
 certificate with the server IP in its subjectAltName, then run:
 

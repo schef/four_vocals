@@ -312,6 +312,8 @@ func _open_song(entry: Dictionary):
 	_set_busy(true)
 	status.show()
 	status.text = "Loading " + entry.title + "…"
+	if OS.has_feature("web"):
+		status.text = "Preparing " + entry.title + " and audio…"
 	await get_tree().process_frame
 	var error = SongLibrary.select_song(entry.path)
 	if error == "":

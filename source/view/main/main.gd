@@ -99,6 +99,8 @@ var screen_theme_color_index = 0
 
 func _ready():
 	song_library.configure_window(true)
+	if OS.has_feature("web"):
+		WebAudioSamples.enable_buffer_reuse()
 	screen_theme_colors = song_library.SCREEN_THEME_COLORS
 	package = song_library.selected_song
 	_setup_tracks()
@@ -121,6 +123,9 @@ func _ready():
 	_update_score_layout()
 	button_push_player.stream = load("res://source/audio/ui/casete_player_button_push.ogg")
 	button_release_player.stream = load("res://source/audio/ui/casete_player_button_release.ogg")
+	if OS.has_feature("web"):
+		AudioServer.register_stream_as_sample(button_push_player.stream)
+		AudioServer.register_stream_as_sample(button_release_player.stream)
 	button_push_player.volume_db = linear_to_db(0.4)
 	button_release_player.volume_db = linear_to_db(0.4)
 	_connect_toggle_button_sound(texture_button_play)
@@ -250,6 +255,16 @@ func _stop_audio():
 	for track in tracks.values():
 		track.player.stop()
 
+func _release_web_audio_samples():
+	if OS.has_feature("web"):
+		for track in tracks.values():
+			track.player.stop()
+			WebAudioSamples.release(track.player.stream)
+			track.player.stream = null
+
+func _exit_tree():
+	_release_web_audio_samples()
+
 func _capture_voice_button_theme():
 	voice_button_normal_style = check_button_soprano.get_theme_stylebox("normal")
 	voice_button_hover_style = check_button_soprano.get_theme_stylebox("hover")
@@ -273,6 +288,7 @@ func _apply_screen_theme_color(index):
 		shader_material.set_shader_parameter("grid_color", Color(screen_color.r * 0.10, screen_color.g * 0.16, screen_color.b * 0.10, 0.08))
 
 func _load_audio_streams():
+	_release_web_audio_samples()
 	var suffix = ""
 	if speed_variants[speed_variant_index] != "100":
 		suffix = "_" + speed_variants[speed_variant_index]
@@ -281,6 +297,9 @@ func _load_audio_streams():
 			tracks[track_id].player.stream = package.audio_stream(track_id, speed_factors[speed_variant_index])
 		else:
 			tracks[track_id].player.stream = load("%s/%s%s.ogg" % [song.audio_location, track_id, suffix])
+		if OS.has_feature("web") and tracks[track_id].player.stream != null:
+			# Decode while loading, rather than on the first Play or intonation.
+			AudioServer.register_stream_as_sample(tracks[track_id].player.stream)
 	_update_stream_length()
 	_update_beat_duration()
 	max_beat = _get_audio_end_total_beat()
